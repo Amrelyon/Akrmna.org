@@ -1,0 +1,821 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== PRIMITIVES ====================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'amrelyon@gmail.com';
+    }
+
+    function isElectedLeader() {
+      return isVerifiedUser() && (
+        isAdmin() ||
+        exists(/databases/$(database)/documents/elected_leaders/$(request.auth.uid))
+      );
+    }
+
+    function isNotVideoBlocked() {
+      return isVerifiedUser() && (
+        !exists(/databases/$(database)/documents/users_public/$(request.auth.uid)) ||
+        get(/databases/$(database)/documents/users_public/$(request.auth.uid)).data.isVideoBlocked != true
+      );
+    }
+
+    function isValidOptionalString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidRequiredString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    // ==================== VALIDATION BLUEPRINTS ====================
+
+    function isValidUserPublic(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'bio', 'photoURL', 'country', 'city',
+          'socialLinks', 'contactInfo', 'role', 'aliradaUid',
+          'isVideoBlocked', 'showDraftPublicly', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && isValidRequiredString(data.displayName, 120)
+        && (!('bio' in data) || isValidOptionalString(data.bio, 1000))
+        && (!('photoURL' in data) || isValidOptionalString(data.photoURL, 500))
+        && (!('country' in data) || isValidOptionalString(data.country, 100))
+        && (!('city' in data) || isValidOptionalString(data.city, 100))
+        && (!('contactInfo' in data) || isValidOptionalString(data.contactInfo, 200))
+        && (!('aliradaUid' in data) || isValidOptionalString(data.aliradaUid, 128))
+        && (!('isVideoBlocked' in data) || data.isVideoBlocked is bool)
+        && (!('showDraftPublicly' in data) || data.showDraftPublicly is bool)
+        && (!('socialLinks' in data) || data.socialLinks is map)
+        && data.role in ['user', 'candidate', 'leader', 'founder']
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'phone', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidRequiredString(data.email, 254)
+        && (!('phone' in data) || isValidOptionalString(data.phone, 40))
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidElectedLeader(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'electedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'title', 'aliradaUid', 'isFounder', 'electedAt'])
+        && isValidId(data.uid)
+        && isValidRequiredString(data.displayName, 120)
+        && (!('title' in data) || isValidOptionalString(data.title, 160))
+        && (!('aliradaUid' in data) || isValidOptionalString(data.aliradaUid, 128))
+        && (!('isFounder' in data) || data.isFounder is bool)
+        && data.electedAt is string && data.electedAt.size() <= 40;
+    }
+
+    function isValidLaw(data) {
+      return data.keys().hasAll([
+          'id', 'authorId', 'authorName', 'section', 'subject',
+          'title', 'explanation', 'sources', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'authorId', 'authorName', 'section', 'subject',
+          'title', 'explanation', 'sources', 'referencedFromLeaderId',
+          'referencedFromLeaderName', 'referencedFromLawId',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.authorId)
+        && isValidRequiredString(data.authorName, 120)
+        && isValidRequiredString(data.section, 120)
+        && isValidRequiredString(data.subject, 120)
+        && isValidRequiredString(data.title, 200)
+        && isValidRequiredString(data.explanation, 5000)
+        && data.sources is list && data.sources.size() <= 20
+        && (data.sources.size() == 0 || data.sources[0] is map)
+        && (!('referencedFromLeaderId' in data) || isValidOptionalString(data.referencedFromLeaderId, 128))
+        && (!('referencedFromLeaderName' in data) || isValidOptionalString(data.referencedFromLeaderName, 120))
+        && (!('referencedFromLawId' in data) || isValidOptionalString(data.referencedFromLawId, 128))
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidLawVote(data) {
+      return data.keys().hasAll(['lawId', 'userId', 'choice', 'country', 'city', 'updatedAt'])
+        && data.keys().hasOnly(['lawId', 'userId', 'choice', 'country', 'city', 'updatedAt'])
+        && isValidId(data.lawId)
+        && isValidId(data.userId)
+        && data.choice in ['agree', 'disagree']
+        && isValidOptionalString(data.country, 100)
+        && isValidOptionalString(data.city, 100)
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidLeaderVote(data) {
+      return data.keys().hasAll(['voterId', 'targetUserId', 'updatedAt'])
+        && data.keys().hasOnly(['voterId', 'targetUserId', 'voterCountry', 'voterCity', 'updatedAt'])
+        && isValidId(data.voterId)
+        && isValidId(data.targetUserId)
+        && (!('voterCountry' in data) || isValidOptionalString(data.voterCountry, 100))
+        && (!('voterCity' in data) || isValidOptionalString(data.voterCity, 100))
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidCandidate(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'certificateId', 'presentationVideoUrl',
+          'manifesto', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'photoURL', 'country', 'city',
+          'certificateId', 'certificateTitle', 'presentationVideoUrl',
+          'manifesto', 'includeDraftConstitution', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && isValidRequiredString(data.displayName, 120)
+        && (!('photoURL' in data) || isValidOptionalString(data.photoURL, 500))
+        && (!('country' in data) || isValidOptionalString(data.country, 100))
+        && (!('city' in data) || isValidOptionalString(data.city, 100))
+        && isValidId(data.certificateId)
+        && (!('certificateTitle' in data) || isValidOptionalString(data.certificateTitle, 160))
+        && isValidRequiredString(data.presentationVideoUrl, 500)
+        && isValidRequiredString(data.manifesto, 2000)
+        && (!('includeDraftConstitution' in data) || data.includeDraftConstitution is bool)
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidBookText(data) {
+      return data.keys().hasAll([
+          'id', 'leaderId', 'leaderName', 'bookName', 'bookSection',
+          'order', 'holyText', 'attachedLawIds', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'leaderId', 'leaderName', 'bookName', 'bookSection',
+          'subsection', 'order', 'holyText', 'commentary', 'sourceLink',
+          'attachedLawIds', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.leaderId)
+        && isValidRequiredString(data.leaderName, 120)
+        && isValidRequiredString(data.bookName, 120)
+        && isValidRequiredString(data.bookSection, 160)
+        && (!('subsection' in data) || isValidOptionalString(data.subsection, 160))
+        && data.order is number
+        && isValidRequiredString(data.holyText, 4000)
+        && (!('commentary' in data) || isValidOptionalString(data.commentary, 2000))
+        && (!('sourceLink' in data) || isValidOptionalString(data.sourceLink, 500))
+        && data.attachedLawIds is list && data.attachedLawIds.size() <= 50
+        && (data.attachedLawIds.size() == 0 || data.attachedLawIds[0] is string)
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidVideo(data) {
+      return data.keys().hasAll([
+          'id', 'lawId', 'uploaderId', 'title', 'videoUrl',
+          'isLeaderVideo', 'isCheckedByLeader', 'isHidden',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'lawId', 'lawTitle', 'section', 'subject',
+          'uploaderId', 'uploaderName', 'uploaderPhoto', 'uploaderRole',
+          'country', 'city', 'title', 'videoUrl', 'thumbnailUrl',
+          'description', 'isLeaderVideo', 'isCheckedByLeader',
+          'isHidden', 'hiddenReasonWord', 'hiddenByLeaderId',
+          'leaderReply', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.lawId)
+        && (!('lawTitle' in data) || isValidOptionalString(data.lawTitle, 200))
+        && (!('section' in data) || isValidOptionalString(data.section, 120))
+        && (!('subject' in data) || isValidOptionalString(data.subject, 120))
+        && isValidId(data.uploaderId)
+        && (!('uploaderName' in data) || isValidOptionalString(data.uploaderName, 120))
+        && (!('uploaderPhoto' in data) || isValidOptionalString(data.uploaderPhoto, 500))
+        && (!('uploaderRole' in data) || isValidOptionalString(data.uploaderRole, 40))
+        && (!('country' in data) || isValidOptionalString(data.country, 100))
+        && (!('city' in data) || isValidOptionalString(data.city, 100))
+        && isValidRequiredString(data.title, 200)
+        && isValidRequiredString(data.videoUrl, 500)
+        && (!('thumbnailUrl' in data) || isValidOptionalString(data.thumbnailUrl, 500))
+        && (!('description' in data) || isValidOptionalString(data.description, 2000))
+        && data.isLeaderVideo is bool
+        && data.isCheckedByLeader is bool
+        && data.isHidden is bool
+        && (!('hiddenReasonWord' in data) || isValidOptionalString(data.hiddenReasonWord, 40))
+        && (!('hiddenByLeaderId' in data) || isValidOptionalString(data.hiddenByLeaderId, 128))
+        && (!('leaderReply' in data) || isValidOptionalString(data.leaderReply, 1000))
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidVideoReport(data) {
+      return data.keys().hasAll(['id', 'videoId', 'reporterId', 'reason', 'createdAt'])
+        && data.keys().hasOnly(['id', 'videoId', 'reporterId', 'reason', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.videoId)
+        && isValidId(data.reporterId)
+        && isValidRequiredString(data.reason, 120)
+        && data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    function isValidComment(data) {
+      return data.keys().hasAll([
+          'id', 'targetType', 'targetId', 'parentCommentId',
+          'authorId', 'content', 'isHidden', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'targetType', 'targetId', 'parentCommentId',
+          'authorId', 'authorName', 'authorPhoto', 'authorRole',
+          'content', 'mentionedUserIds', 'isHidden', 'hiddenBy',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.targetType in ['law', 'video']
+        && isValidId(data.targetId)
+        && isValidOptionalString(data.parentCommentId, 128)
+        && isValidId(data.authorId)
+        && (!('authorName' in data) || isValidOptionalString(data.authorName, 120))
+        && (!('authorPhoto' in data) || isValidOptionalString(data.authorPhoto, 500))
+        && (!('authorRole' in data) || isValidOptionalString(data.authorRole, 40))
+        && isValidRequiredString(data.content, 2000)
+        && (!('mentionedUserIds' in data) || (
+          data.mentionedUserIds is list && data.mentionedUserIds.size() <= 20
+          && (data.mentionedUserIds.size() == 0 || data.mentionedUserIds[0] is string)
+        ))
+        && data.isHidden is bool
+        && (!('hiddenBy' in data) || isValidOptionalString(data.hiddenBy, 128))
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidCommentReaction(data) {
+      return data.keys().hasAll(['commentId', 'userId', 'type', 'updatedAt'])
+        && data.keys().hasOnly(['commentId', 'userId', 'type', 'updatedAt'])
+        && isValidId(data.commentId)
+        && isValidId(data.userId)
+        && data.type in ['like', 'dislike']
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'recipientId', 'senderId', 'type', 'message', 'isRead', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'recipientId', 'senderId', 'senderName',
+          'type', 'message', 'linkView', 'linkId', 'isRead', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.recipientId)
+        && isValidId(data.senderId)
+        && (!('senderName' in data) || isValidOptionalString(data.senderName, 120))
+        && data.type in ['mention', 'reply', 'election', 'certificate']
+        && isValidRequiredString(data.message, 300)
+        && (!('linkView' in data) || isValidOptionalString(data.linkView, 60))
+        && (!('linkId' in data) || isValidOptionalString(data.linkId, 128))
+        && data.isRead is bool
+        && data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    function isValidLeaderTest(data) {
+      return data.keys().hasAll([
+          'id', 'leaderId', 'leaderName', 'aliradaUid',
+          'title', 'price', 'passingPercentage', 'sections',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'leaderId', 'leaderName', 'aliradaUid',
+          'title', 'description', 'levelOrSection', 'price', 'currency',
+          'passingPercentage', 'sections', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.leaderId)
+        && isValidRequiredString(data.leaderName, 120)
+        && isValidRequiredString(data.aliradaUid, 128)
+        && isValidRequiredString(data.title, 200)
+        && (!('description' in data) || isValidOptionalString(data.description, 2000))
+        && (!('levelOrSection' in data) || isValidOptionalString(data.levelOrSection, 120))
+        && data.price is number && data.price >= 0
+        && (!('currency' in data) || isValidOptionalString(data.currency, 10))
+        && data.passingPercentage is number && data.passingPercentage >= 1 && data.passingPercentage <= 100
+        && data.sections is list && data.sections.size() >= 1 && data.sections.size() <= 20
+        && data.sections[0] is map
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidTestPayment(data) {
+      return data.keys().hasAll([
+          'testId', 'userId', 'leaderId', 'aliradaUid',
+          'aliradaTransactionId', 'amount', 'status', 'paidAt'
+        ])
+        && data.keys().hasOnly([
+          'testId', 'userId', 'leaderId', 'aliradaUid',
+          'aliradaTransactionId', 'amount', 'status', 'paidAt'
+        ])
+        && isValidId(data.testId)
+        && isValidId(data.userId)
+        && isValidId(data.leaderId)
+        && isValidRequiredString(data.aliradaUid, 128)
+        && isValidRequiredString(data.aliradaTransactionId, 128)
+        && data.amount is number && data.amount >= 0
+        && data.status == 'paid'
+        && data.paidAt is string && data.paidAt.size() <= 40;
+    }
+
+    function isValidCertificate(data) {
+      return data.keys().hasAll([
+          'id', 'userId', 'userFullName', 'leaderId', 'leaderName',
+          'testId', 'certificateTitle', 'scorePercentage', 'graduationDate', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'userFullName', 'userCountry', 'userCity',
+          'leaderId', 'leaderName', 'testId', 'certificateTitle',
+          'scorePercentage', 'graduationDate', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidRequiredString(data.userFullName, 120)
+        && (!('userCountry' in data) || isValidOptionalString(data.userCountry, 100))
+        && (!('userCity' in data) || isValidOptionalString(data.userCity, 100))
+        && isValidId(data.leaderId)
+        && isValidRequiredString(data.leaderName, 120)
+        && isValidId(data.testId)
+        && isValidRequiredString(data.certificateTitle, 200)
+        && data.scorePercentage is number && data.scorePercentage >= 0 && data.scorePercentage <= 100
+        && isValidRequiredString(data.graduationDate, 40)
+        && data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    function isValidDraftLaw(data) {
+      return data.keys().hasAll([
+          'id', 'authorId', 'section', 'subject', 'title',
+          'explanation', 'isShareable', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'authorId', 'authorName', 'section', 'subject',
+          'title', 'explanation', 'sources', 'isShareable',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.authorId)
+        && (!('authorName' in data) || isValidOptionalString(data.authorName, 120))
+        && isValidRequiredString(data.section, 120)
+        && isValidRequiredString(data.subject, 120)
+        && isValidRequiredString(data.title, 200)
+        && isValidRequiredString(data.explanation, 5000)
+        && (!('sources' in data) || (
+          data.sources is list && data.sources.size() <= 20
+          && (data.sources.size() == 0 || data.sources[0] is map)
+        ))
+        && data.isShareable is bool
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidAdvisoryMessage(data) {
+      return data.keys().hasAll(['id', 'senderId', 'senderName', 'message', 'createdAt'])
+        && data.keys().hasOnly(['id', 'senderId', 'senderName', 'senderPhoto', 'senderRole', 'message', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.senderId)
+        && isValidRequiredString(data.senderName, 120)
+        && (!('senderPhoto' in data) || isValidOptionalString(data.senderPhoto, 500))
+        && (!('senderRole' in data) || isValidOptionalString(data.senderRole, 40))
+        && isValidRequiredString(data.message, 2000)
+        && data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    // ==================== COLLECTION RULES ====================
+
+    match /test/{docId} {
+      allow get: if isValidId(docId);
+    }
+
+    match /users_public/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if true;
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isValidUserPublic(incoming())
+        && incoming().uid == userId
+        && (
+          isAdmin() || (
+            isOwner(userId)
+            && incoming().role == 'user'
+            && (!('isVideoBlocked' in incoming()) || incoming().isVideoBlocked == false)
+          )
+        );
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isValidUserPublic(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin() ||
+          (isElectedLeader() && incoming().diff(existing()).affectedKeys().hasOnly(['isVideoBlocked', 'updatedAt'])) ||
+          (isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'bio', 'photoURL', 'country', 'city',
+              'socialLinks', 'contactInfo', 'showDraftPublicly', 'aliradaUid', 'updatedAt'
+            ])
+            && incoming().role == existing().role
+            && (!('isVideoBlocked' in incoming()) || incoming().isVideoBlocked == existing().isVideoBlocked)
+          ) ||
+          (isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt'])
+            && incoming().role == 'candidate'
+            && exists(/databases/$(database)/documents/candidates/$(userId))
+          )
+        );
+    }
+
+    match /users_private/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isValidUserPrivate(incoming())
+        && (isOwner(userId) || isAdmin())
+        && incoming().uid == userId;
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isValidUserPrivate(incoming())
+        && (isOwner(userId) || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'updatedAt']);
+    }
+
+    match /elected_leaders/{leaderId} {
+      allow get: if isValidId(leaderId);
+      allow list: if true;
+      allow create: if isValidId(leaderId)
+        && isAdmin()
+        && isValidElectedLeader(incoming())
+        && incoming().uid == leaderId;
+      allow update: if isValidId(leaderId)
+        && isValidElectedLeader(incoming())
+        && (isAdmin() || (isElectedLeader() && isOwner(leaderId)))
+        && incoming().uid == existing().uid
+        && incoming().electedAt == existing().electedAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'title', 'aliradaUid']);
+      allow delete: if isValidId(leaderId) && isAdmin();
+    }
+
+    match /laws/{lawId} {
+      allow get: if isValidId(lawId);
+      allow list: if true;
+      allow create: if isValidId(lawId)
+        && isElectedLeader()
+        && isValidLaw(incoming())
+        && incoming().id == lawId
+        && (incoming().authorId == request.auth.uid || isAdmin());
+      allow update: if isValidId(lawId)
+        && isElectedLeader()
+        && isValidLaw(incoming())
+        && incoming().id == existing().id
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && (existing().authorId == request.auth.uid || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'section', 'subject', 'title', 'explanation', 'sources',
+          'authorName', 'updatedAt'
+        ]);
+      allow delete: if isValidId(lawId)
+        && isElectedLeader()
+        && (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    match /law_votes/{voteId} {
+      allow get: if isValidId(voteId);
+      allow list: if true;
+      allow create: if isValidId(voteId)
+        && isVerifiedUser()
+        && isValidLawVote(incoming())
+        && incoming().userId == request.auth.uid
+        && voteId == (incoming().lawId + '_' + request.auth.uid)
+        && exists(/databases/$(database)/documents/laws/$(incoming().lawId));
+      allow update: if isValidId(voteId)
+        && isVerifiedUser()
+        && isValidLawVote(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().lawId == existing().lawId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['choice', 'country', 'city', 'updatedAt']);
+      allow delete: if isValidId(voteId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /leader_votes/{voterId} {
+      allow get: if isValidId(voterId);
+      allow list: if true;
+      allow create: if isValidId(voterId)
+        && isVerifiedUser()
+        && isValidLeaderVote(incoming())
+        && voterId == request.auth.uid
+        && incoming().voterId == request.auth.uid;
+      allow update: if isValidId(voterId)
+        && isVerifiedUser()
+        && isValidLeaderVote(incoming())
+        && voterId == request.auth.uid
+        && existing().voterId == request.auth.uid
+        && incoming().voterId == existing().voterId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['targetUserId', 'voterCountry', 'voterCity', 'updatedAt']);
+      allow delete: if isValidId(voterId) && (isOwner(voterId) || isAdmin());
+    }
+
+    match /candidates/{candidateId} {
+      allow get: if isValidId(candidateId);
+      allow list: if true;
+      allow create: if isValidId(candidateId)
+        && isVerifiedUser()
+        && isValidCandidate(incoming())
+        && candidateId == request.auth.uid
+        && incoming().uid == request.auth.uid
+        && exists(/databases/$(database)/documents/certificates/$(incoming().certificateId))
+        && get(/databases/$(database)/documents/certificates/$(incoming().certificateId)).data.userId == request.auth.uid;
+      allow update: if isValidId(candidateId)
+        && isVerifiedUser()
+        && isValidCandidate(incoming())
+        && (isOwner(candidateId) || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'photoURL', 'country', 'city',
+          'presentationVideoUrl', 'manifesto', 'includeDraftConstitution', 'updatedAt'
+        ]);
+      allow delete: if isValidId(candidateId) && (isOwner(candidateId) || isAdmin());
+    }
+
+    match /book_texts/{entryId} {
+      allow get: if isValidId(entryId);
+      allow list: if true;
+      allow create: if isValidId(entryId)
+        && isElectedLeader()
+        && isValidBookText(incoming())
+        && incoming().id == entryId
+        && (incoming().leaderId == request.auth.uid || isAdmin());
+      allow update: if isValidId(entryId)
+        && isElectedLeader()
+        && isValidBookText(incoming())
+        && incoming().id == existing().id
+        && incoming().leaderId == existing().leaderId
+        && incoming().createdAt == existing().createdAt
+        && (existing().leaderId == request.auth.uid || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'bookName', 'bookSection', 'subsection', 'order',
+          'holyText', 'commentary', 'sourceLink', 'attachedLawIds', 'updatedAt'
+        ]);
+      allow delete: if isValidId(entryId)
+        && isElectedLeader()
+        && (existing().leaderId == request.auth.uid || isAdmin());
+    }
+
+    match /videos/{videoId} {
+      allow get: if isValidId(videoId);
+      allow list: if true;
+      allow create: if isValidId(videoId)
+        && isNotVideoBlocked()
+        && isValidVideo(incoming())
+        && incoming().id == videoId
+        && (incoming().uploaderId == request.auth.uid || isAdmin())
+        && exists(/databases/$(database)/documents/laws/$(incoming().lawId))
+        && (
+          isElectedLeader() || (
+            incoming().isLeaderVideo == false
+            && incoming().isCheckedByLeader == false
+            && incoming().isHidden == false
+          )
+        );
+      allow update: if isValidId(videoId)
+        && isVerifiedUser()
+        && isValidVideo(incoming())
+        && incoming().id == existing().id
+        && incoming().uploaderId == existing().uploaderId
+        && incoming().createdAt == existing().createdAt
+        && (
+          (isElectedLeader() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'isCheckedByLeader', 'isHidden', 'hiddenReasonWord',
+            'hiddenByLeaderId', 'leaderReply', 'updatedAt'
+          ])) ||
+          (isOwner(existing().uploaderId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'videoUrl', 'thumbnailUrl', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(videoId)
+        && (isElectedLeader() || isOwner(existing().uploaderId));
+    }
+
+    match /video_reports/{reportId} {
+      allow get: if isValidId(reportId) && (isElectedLeader() || (isSignedIn() && existing().reporterId == request.auth.uid));
+      allow list: if isElectedLeader() || (isSignedIn() && existing().reporterId == request.auth.uid);
+      allow create: if isValidId(reportId)
+        && isVerifiedUser()
+        && isValidVideoReport(incoming())
+        && incoming().id == reportId
+        && incoming().reporterId == request.auth.uid
+        && exists(/databases/$(database)/documents/videos/$(incoming().videoId));
+      allow delete: if isValidId(reportId) && isElectedLeader();
+    }
+
+    match /comments/{commentId} {
+      allow get: if isValidId(commentId);
+      allow list: if true;
+      allow create: if isValidId(commentId)
+        && isVerifiedUser()
+        && isValidComment(incoming())
+        && incoming().id == commentId
+        && incoming().authorId == request.auth.uid
+        && incoming().isHidden == false
+        && (
+          incoming().parentCommentId != '' ||
+          commentId == (incoming().targetType + '_' + incoming().targetId + '_' + request.auth.uid)
+        );
+      allow update: if isValidId(commentId)
+        && isVerifiedUser()
+        && isValidComment(incoming())
+        && incoming().id == existing().id
+        && incoming().authorId == existing().authorId
+        && incoming().targetType == existing().targetType
+        && incoming().targetId == existing().targetId
+        && incoming().parentCommentId == existing().parentCommentId
+        && incoming().createdAt == existing().createdAt
+        && (
+          (isOwner(existing().authorId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'content', 'mentionedUserIds', 'updatedAt'
+          ])) ||
+          (isElectedLeader() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'isHidden', 'hiddenBy', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(commentId) && (isOwner(existing().authorId) || isElectedLeader());
+    }
+
+    match /comment_reactions/{reactionId} {
+      allow get: if isValidId(reactionId);
+      allow list: if true;
+      allow create: if isValidId(reactionId)
+        && isVerifiedUser()
+        && isValidCommentReaction(incoming())
+        && incoming().userId == request.auth.uid
+        && reactionId == (incoming().commentId + '_' + request.auth.uid)
+        && exists(/databases/$(database)/documents/comments/$(incoming().commentId));
+      allow update: if isValidId(reactionId)
+        && isVerifiedUser()
+        && isValidCommentReaction(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().commentId == existing().commentId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['type', 'updatedAt']);
+      allow delete: if isValidId(reactionId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && existing().recipientId == request.auth.uid;
+      allow list: if isSignedIn() && existing().recipientId == request.auth.uid;
+      allow create: if isValidId(notificationId)
+        && isVerifiedUser()
+        && isValidNotification(incoming())
+        && incoming().id == notificationId
+        && incoming().senderId == request.auth.uid
+        && incoming().isRead == false;
+      allow update: if isValidId(notificationId)
+        && isVerifiedUser()
+        && isValidNotification(incoming())
+        && existing().recipientId == request.auth.uid
+        && incoming().recipientId == existing().recipientId
+        && incoming().senderId == existing().senderId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if isValidId(notificationId) && isSignedIn() && existing().recipientId == request.auth.uid;
+    }
+
+    match /tests/{testId} {
+      allow get: if isValidId(testId);
+      allow list: if true;
+      allow create: if isValidId(testId)
+        && isElectedLeader()
+        && isValidLeaderTest(incoming())
+        && incoming().id == testId
+        && (incoming().leaderId == request.auth.uid || isAdmin());
+      allow update: if isValidId(testId)
+        && isElectedLeader()
+        && isValidLeaderTest(incoming())
+        && incoming().id == existing().id
+        && incoming().leaderId == existing().leaderId
+        && incoming().createdAt == existing().createdAt
+        && (existing().leaderId == request.auth.uid || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'description', 'levelOrSection', 'price', 'currency',
+          'passingPercentage', 'sections', 'aliradaUid', 'updatedAt'
+        ]);
+      allow delete: if isValidId(testId)
+        && isElectedLeader()
+        && (existing().leaderId == request.auth.uid || isAdmin());
+    }
+
+    match /test_payments/{paymentId} {
+      allow get: if isValidId(paymentId) && isSignedIn() && (
+        existing().userId == request.auth.uid ||
+        existing().leaderId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().userId == request.auth.uid ||
+        existing().leaderId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isValidId(paymentId)
+        && isVerifiedUser()
+        && isValidTestPayment(incoming())
+        && incoming().userId == request.auth.uid
+        && paymentId == (incoming().testId + '_' + request.auth.uid)
+        && exists(/databases/$(database)/documents/tests/$(incoming().testId));
+    }
+
+    match /certificates/{certificateId} {
+      allow get: if isValidId(certificateId);
+      allow list: if true;
+      allow create: if isValidId(certificateId)
+        && isVerifiedUser()
+        && isValidCertificate(incoming())
+        && incoming().id == certificateId
+        && (
+          isAdmin() || (
+            incoming().userId == request.auth.uid
+            && exists(/databases/$(database)/documents/tests/$(incoming().testId))
+            && incoming().scorePercentage >= get(/databases/$(database)/documents/tests/$(incoming().testId)).data.passingPercentage
+            && (
+              get(/databases/$(database)/documents/tests/$(incoming().testId)).data.price == 0 ||
+              exists(/databases/$(database)/documents/test_payments/$(incoming().testId + '_' + request.auth.uid))
+            )
+          )
+        );
+      allow delete: if isValidId(certificateId) && isAdmin();
+    }
+
+    match /draft_laws/{draftId} {
+      allow get: if isValidId(draftId) && (
+        existing().isShareable == true ||
+        (isSignedIn() && existing().authorId == request.auth.uid)
+      );
+      allow list: if existing().isShareable == true || (isSignedIn() && existing().authorId == request.auth.uid);
+      allow create: if isValidId(draftId)
+        && isVerifiedUser()
+        && isValidDraftLaw(incoming())
+        && incoming().id == draftId
+        && incoming().authorId == request.auth.uid;
+      allow update: if isValidId(draftId)
+        && isVerifiedUser()
+        && isValidDraftLaw(incoming())
+        && existing().authorId == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'section', 'subject', 'title', 'explanation', 'sources',
+          'isShareable', 'authorName', 'updatedAt'
+        ]);
+      allow delete: if isValidId(draftId) && isSignedIn() && existing().authorId == request.auth.uid;
+    }
+
+    match /advisory_messages/{messageId} {
+      allow get: if isValidId(messageId) && isElectedLeader();
+      allow list: if isElectedLeader();
+      allow create: if isValidId(messageId)
+        && isElectedLeader()
+        && isValidAdvisoryMessage(incoming())
+        && incoming().id == messageId
+        && incoming().senderId == request.auth.uid;
+      allow delete: if isValidId(messageId) && (isAdmin() || (isElectedLeader() && existing().senderId == request.auth.uid));
+    }
+  }
+}

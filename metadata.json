@@ -1,0 +1,6 @@
+{
+  "name": "Akrmna",
+  "description": "Akrmna — Holy Constitution Platform authored by Elected Holy Constitution Leaders and voted on globally and locally.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

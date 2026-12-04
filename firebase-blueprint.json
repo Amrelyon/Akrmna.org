@@ -1,0 +1,390 @@
+{
+  "entities": {
+    "UserPublic": {
+      "title": "UserPublic",
+      "description": "Public profile for users, candidates, elected leaders, and the founder without private PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "bio": { "type": "string", "maxLength": 1000 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "country": { "type": "string", "maxLength": 100 },
+        "city": { "type": "string", "maxLength": 100 },
+        "socialLinks": { "type": "object" },
+        "contactInfo": { "type": "string", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["user", "candidate", "leader", "founder"] },
+        "aliradaUid": { "type": "string", "maxLength": 128 },
+        "isVideoBlocked": { "type": "boolean" },
+        "showDraftPublicly": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Private PII document isolated to the profile owner and platform admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "ElectedLeader": {
+      "title": "ElectedLeader",
+      "description": "Authorized elected constitutional leader record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "title": { "type": "string", "maxLength": 160 },
+        "aliradaUid": { "type": "string", "maxLength": 128 },
+        "isFounder": { "type": "boolean" },
+        "electedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "electedAt"]
+    },
+    "Law": {
+      "title": "Law",
+      "description": "Constitutional law authored or adopted by an elected leader with ordered holy text references.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "section": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "explanation": { "type": "string", "minLength": 1, "maxLength": 5000 },
+        "sources": { "type": "array" },
+        "referencedFromLeaderId": { "type": "string", "maxLength": 128 },
+        "referencedFromLeaderName": { "type": "string", "maxLength": 120 },
+        "referencedFromLawId": { "type": "string", "maxLength": 128 },
+        "agreeCount": { "type": "number" },
+        "disagreeCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "authorId", "authorName", "section", "subject", "title", "explanation", "sources", "agreeCount", "disagreeCount", "createdAt", "updatedAt"]
+    },
+    "LawVote": {
+      "title": "LawVote",
+      "description": "Changeable citizen vote on a constitutional law with geographic scope metadata.",
+      "type": "object",
+      "properties": {
+        "lawId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "choice": { "type": "string", "enum": ["agree", "disagree"] },
+        "country": { "type": "string", "maxLength": 100 },
+        "city": { "type": "string", "maxLength": 100 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["lawId", "userId", "choice", "country", "city", "updatedAt"]
+    },
+    "LeaderVote": {
+      "title": "LeaderVote",
+      "description": "Single changeable citizen vote for an elected leader or candidate.",
+      "type": "object",
+      "properties": {
+        "voterId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetUserId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "voterCountry": { "type": "string", "maxLength": 100 },
+        "voterCity": { "type": "string", "maxLength": 100 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["voterId", "targetUserId", "updatedAt"]
+    },
+    "Candidate": {
+      "title": "Candidate",
+      "description": "Certified graduate running for Holy Constitution Leadership with video presentation and draft link.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "country": { "type": "string", "maxLength": 100 },
+        "city": { "type": "string", "maxLength": 100 },
+        "certificateId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "certificateTitle": { "type": "string", "maxLength": 160 },
+        "presentationVideoUrl": { "type": "string", "maxLength": 500 },
+        "manifesto": { "type": "string", "maxLength": 2000 },
+        "includeDraftConstitution": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "certificateId", "presentationVideoUrl", "manifesto", "createdAt", "updatedAt"]
+    },
+    "BookText": {
+      "title": "BookText",
+      "description": "Sacred book text section arranged by order with attached constitutional laws.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "leaderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "leaderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "bookName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "bookSection": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "subsection": { "type": "string", "maxLength": 160 },
+        "order": { "type": "number" },
+        "holyText": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "commentary": { "type": "string", "maxLength": 2000 },
+        "sourceLink": { "type": "string", "maxLength": 500 },
+        "attachedLawIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "leaderId", "leaderName", "bookName", "bookSection", "order", "holyText", "attachedLawIds", "createdAt", "updatedAt"]
+    },
+    "VideoEntry": {
+      "title": "VideoEntry",
+      "description": "Video attached to a Higher Law or featured in the News feed, with moderation metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "lawId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "lawTitle": { "type": "string", "maxLength": 200 },
+        "section": { "type": "string", "maxLength": 120 },
+        "subject": { "type": "string", "maxLength": 120 },
+        "uploaderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uploaderName": { "type": "string", "maxLength": 120 },
+        "uploaderPhoto": { "type": "string", "maxLength": 500 },
+        "uploaderRole": { "type": "string", "maxLength": 40 },
+        "country": { "type": "string", "maxLength": 100 },
+        "city": { "type": "string", "maxLength": 100 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "videoUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "thumbnailUrl": { "type": "string", "maxLength": 500 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "isLeaderVideo": { "type": "boolean" },
+        "isCheckedByLeader": { "type": "boolean" },
+        "isHidden": { "type": "boolean" },
+        "hiddenReasonWord": { "type": "string", "maxLength": 40 },
+        "hiddenByLeaderId": { "type": "string", "maxLength": 128 },
+        "leaderReply": { "type": "string", "maxLength": 1000 },
+        "reportedBy": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "lawId", "uploaderId", "title", "videoUrl", "isLeaderVideo", "isCheckedByLeader", "isHidden", "createdAt", "updatedAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Comment or reply on a law or video with like/dislike tallies and moderation flags.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetType": { "type": "string", "enum": ["law", "video"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "parentCommentId": { "type": "string", "maxLength": 128 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "authorPhoto": { "type": "string", "maxLength": 500 },
+        "authorRole": { "type": "string", "maxLength": 40 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "mentionedUserIds": { "type": "array" },
+        "likesCount": { "type": "number" },
+        "dislikesCount": { "type": "number" },
+        "isHidden": { "type": "boolean" },
+        "hiddenBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "targetType", "targetId", "parentCommentId", "authorId", "content", "likesCount", "dislikesCount", "isHidden", "createdAt", "updatedAt"]
+    },
+    "CommentReaction": {
+      "title": "CommentReaction",
+      "description": "Like or dislike reaction on a comment.",
+      "type": "object",
+      "properties": {
+        "commentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "type": { "type": "string", "enum": ["like", "dislike"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["commentId", "userId", "type", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User notification when tagged/mentioned in comments or receiving replies.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recipientId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 120 },
+        "type": { "type": "string", "enum": ["mention", "reply", "election", "certificate"] },
+        "message": { "type": "string", "maxLength": 300 },
+        "linkView": { "type": "string", "maxLength": 60 },
+        "linkId": { "type": "string", "maxLength": 128 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "recipientId", "senderId", "type", "message", "isRead", "createdAt"]
+    },
+    "LeaderTest": {
+      "title": "LeaderTest",
+      "description": "Sectioned higher law assessment created by an elected leader with Alirada Pay pricing.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "leaderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "leaderName": { "type": "string", "maxLength": 120 },
+        "aliradaUid": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "levelOrSection": { "type": "string", "maxLength": 120 },
+        "price": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 10 },
+        "passingPercentage": { "type": "number" },
+        "sections": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "leaderId", "leaderName", "aliradaUid", "title", "price", "passingPercentage", "sections", "createdAt", "updatedAt"]
+    },
+    "TestPayment": {
+      "title": "TestPayment",
+      "description": "Alirada Pay confirmation record unlocking a leader test for a candidate.",
+      "type": "object",
+      "properties": {
+        "testId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "leaderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "aliradaUid": { "type": "string", "maxLength": 128 },
+        "aliradaTransactionId": { "type": "string", "maxLength": 128 },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["paid"] },
+        "paidAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["testId", "userId", "leaderId", "aliradaUid", "aliradaTransactionId", "amount", "status", "paidAt"]
+    },
+    "Certificate": {
+      "title": "Certificate",
+      "description": "Verified graduation certificate issued upon passing a leader's Higher Law test.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userFullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "userCountry": { "type": "string", "maxLength": 100 },
+        "userCity": { "type": "string", "maxLength": 100 },
+        "leaderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "leaderName": { "type": "string", "maxLength": 120 },
+        "testId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "certificateTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "scorePercentage": { "type": "number" },
+        "graduationDate": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "userFullName", "leaderId", "leaderName", "testId", "certificateTitle", "scorePercentage", "graduationDate", "createdAt"]
+    },
+    "DraftLaw": {
+      "title": "DraftLaw",
+      "description": "Personal non-interactive constitutional draft authored by a citizen or candidate.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "section": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "explanation": { "type": "string", "minLength": 1, "maxLength": 5000 },
+        "sources": { "type": "array" },
+        "isShareable": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "authorId", "section", "subject", "title", "explanation", "isShareable", "createdAt", "updatedAt"]
+    },
+    "AdvisoryMessage": {
+      "title": "AdvisoryMessage",
+      "description": "Private advisory chat message restricted to elected leaders and the founder.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 120 },
+        "senderPhoto": { "type": "string", "maxLength": 500 },
+        "senderRole": { "type": "string", "maxLength": 40 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "senderId", "senderName", "message", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users_public/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublic" },
+      "description": "Public profile records without PII."
+    },
+    "/users_private/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Private email and phone PII strictly locked to owner and admin."
+    },
+    "/elected_leaders/{leaderId}": {
+      "schema": { "$ref": "#/entities/ElectedLeader" },
+      "description": "Official registry of elected Holy Constitution Leaders and Founder."
+    },
+    "/laws/{lawId}": {
+      "schema": { "$ref": "#/entities/Law" },
+      "description": "Main constitution laws authored or referenced by elected leaders."
+    },
+    "/law_votes/{voteId}": {
+      "schema": { "$ref": "#/entities/LawVote" },
+      "description": "Individual changeable votes on laws keyed by {lawId}_{userId}."
+    },
+    "/leader_votes/{voterId}": {
+      "schema": { "$ref": "#/entities/LeaderVote" },
+      "description": "Single changeable leadership vote keyed by voterId."
+    },
+    "/candidates/{candidateId}": {
+      "schema": { "$ref": "#/entities/Candidate" },
+      "description": "Candidate applications and video presentations."
+    },
+    "/book_texts/{entryId}": {
+      "schema": { "$ref": "#/entities/BookText" },
+      "description": "Ordered sacred book texts linked to constitutional laws."
+    },
+    "/videos/{videoId}": {
+      "schema": { "$ref": "#/entities/VideoEntry" },
+      "description": "Videos attached to Higher Laws and featured in News."
+    },
+    "/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Comments and replies on laws and videos."
+    },
+    "/comment_reactions/{reactionId}": {
+      "schema": { "$ref": "#/entities/CommentReaction" },
+      "description": "Like and dislike reactions keyed by {commentId}_{userId}."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Mention and reply notifications scoped to recipientId."
+    },
+    "/tests/{testId}": {
+      "schema": { "$ref": "#/entities/LeaderTest" },
+      "description": "Higher Law tests created by elected leaders."
+    },
+    "/test_payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/TestPayment" },
+      "description": "Alirada Pay receipts keyed by {testId}_{userId}."
+    },
+    "/certificates/{certificateId}": {
+      "schema": { "$ref": "#/entities/Certificate" },
+      "description": "Graduation certificates earned by passing leader tests."
+    },
+    "/draft_laws/{draftId}": {
+      "schema": { "$ref": "#/entities/DraftLaw" },
+      "description": "Personal draft constitutional rules."
+    },
+    "/advisory_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/AdvisoryMessage" },
+      "description": "Elected Leaders private advisory chat messages."
+    }
+  }
+}

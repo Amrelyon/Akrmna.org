@@ -1,0 +1,199 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ============================================================================
+   AKRMNA THEME TOKENS
+   Default: Dark Natural Green | Alternatives: Natural Dark Gray & White
+   All themes pair neutral structural surfaces with metallic gold accents.
+   ============================================================================ */
+
+:root,
+[data-theme="green"] {
+  --bg-canvas: #09140f;
+  --bg-surface: #0f2018;
+  --bg-elevated: #162c22;
+  --bg-subtle: #11251c;
+  --text-primary: #f4f1ea;
+  --text-secondary: #b9c4bc;
+  --text-muted: #829489;
+  --border-hairline: rgba(212, 175, 55, 0.16);
+  --border-subtle: rgba(244, 241, 234, 0.08);
+  --gold-primary: #d4af37;
+  --gold-hover: #e2c152;
+  --gold-soft: rgba(212, 175, 55, 0.14);
+  --gold-ink: #09140f;
+  --gold-text: #e6c665;
+  --status-agree: #22c55e;
+  --status-disagree: #ef4444;
+}
+
+[data-theme="gray"] {
+  --bg-canvas: #111316;
+  --bg-surface: #181b20;
+  --bg-elevated: #21252c;
+  --bg-subtle: #1c2026;
+  --text-primary: #f3f4f6;
+  --text-secondary: #b8bec8;
+  --text-muted: #838b97;
+  --border-hairline: rgba(212, 175, 55, 0.18);
+  --border-subtle: rgba(243, 244, 246, 0.08);
+  --gold-primary: #d4af37;
+  --gold-hover: #e4c458;
+  --gold-soft: rgba(212, 175, 55, 0.14);
+  --gold-ink: #111316;
+  --gold-text: #e6c665;
+  --status-agree: #22c55e;
+  --status-disagree: #ef4444;
+}
+
+[data-theme="white"] {
+  --bg-canvas: #faf9f6;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f3f1eb;
+  --bg-subtle: #f6f4ef;
+  --text-primary: #141916;
+  --text-secondary: #434d47;
+  --text-muted: #6c7570;
+  --border-hairline: rgba(168, 130, 26, 0.24);
+  --border-subtle: rgba(20, 25, 22, 0.09);
+  --gold-primary: #c59b27;
+  --gold-hover: #b3891b;
+  --gold-soft: rgba(197, 155, 39, 0.12);
+  --gold-ink: #ffffff;
+  --gold-text: #8f6b0c;
+  --status-agree: #15803d;
+  --status-disagree: #dc2626;
+}
+
+@layer base {
+  html {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    top: 0 !important;
+    position: static !important;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+}
+
+.font-cinzel {
+  font-family: 'Cinzel', Georgia, serif;
+}
+
+.font-mono-tabular {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================================
+   GOOGLE PAGE TRANSLATOR — HIDE TOP BANNER / RIBBON COMPLETELY
+   ============================================================================ */
+.goog-te-banner-frame,
+.goog-te-banner-frame.skiptranslate,
+iframe.goog-te-banner-frame,
+iframe.skiptranslate,
+.VIpgJd-ZVi9od-ORHb-OEVmcd,
+.VIpgJd-ZVi9od-ORHb,
+.VIpgJd-ZVi9od-aZ2wEe-wOHMyf,
+.VIpgJd-ZVi9od-l4eHX-hSRGPd,
+body > .skiptranslate {
+  display: none !important;
+  visibility: hidden !important;
+  height: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.goog-te-gadget {
+  font-family: 'Plus Jakarta Sans', sans-serif !important;
+  font-size: 0 !important;
+  color: transparent !important;
+}
+
+.goog-te-gadget .goog-te-combo {
+  background-color: var(--bg-elevated) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-hairline) !important;
+  border-radius: 0.5rem !important;
+  padding: 0.375rem 0.625rem !important;
+  font-size: 0.75rem !important;
+  font-weight: 500 !important;
+  outline: none !important;
+  cursor: pointer !important;
+  max-width: 150px;
+}
+
+.goog-te-gadget-simple {
+  background-color: var(--bg-elevated) !important;
+  border: 1px solid var(--border-hairline) !important;
+  border-radius: 0.5rem !important;
+  padding: 4px 8px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+.goog-te-gadget-simple span,
+.goog-te-gadget-simple a {
+  color: var(--text-primary) !important;
+  font-size: 0.75rem !important;
+  font-family: 'Plus Jakarta Sans', sans-serif !important;
+  text-decoration: none !important;
+}
+
+.goog-te-gadget-icon {
+  display: none !important;
+}
+
+/* Custom sleek scrollbars for overflowing panels & collapsible sidebar */
+.akrmna-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-hairline) transparent;
+}
+.akrmna-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.akrmna-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.akrmna-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-hairline);
+  border-radius: 3px;
+}
+
+/* Printable Certificate styling */
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  .akrmna-printable-certificate,
+  .akrmna-printable-certificate * {
+    visibility: visible !important;
+  }
+  .akrmna-printable-certificate {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 2rem !important;
+    background: #ffffff !important;
+    color: #141916 !important;
+    box-shadow: none !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
