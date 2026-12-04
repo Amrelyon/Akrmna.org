@@ -2,10 +2,11 @@ import { doc, getDocs, collection, limit, query, setDoc } from 'firebase/firesto
 import { db, FOUNDER_EMAIL, FOUNDER_NAME, FOUNDER_UID_SEED } from '../firebase';
 import { BookText, ElectedLeader, Law, LeaderTest, UserPublic, VideoEntry } from '../types/akrmna';
 
-export const ASSET_HERO_BANNER = '/src/assets/images/hero_sanctuary_hall_1796371306887.jpg';
-export const ASSET_THUMB_SCRIPTURE = '/src/assets/images/video_thumb_scripture_1796371307227.jpg';
-export const ASSET_THUMB_ASSEMBLY = '/src/assets/images/video_thumb_assembly_1796371307998.jpg';
-export const ASSET_EMBLEM_SEAL = '/src/assets/images/emblem_seal_ornament_1796371307295.jpg';
+const BASE_PREFIX = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
+export const ASSET_HERO_BANNER = `${BASE_PREFIX}/src/assets/images/hero_sanctuary_hall_1796371306887.jpg`;
+export const ASSET_THUMB_SCRIPTURE = `${BASE_PREFIX}/src/assets/images/video_thumb_scripture_1796371307227.jpg`;
+export const ASSET_THUMB_ASSEMBLY = `${BASE_PREFIX}/src/assets/images/video_thumb_assembly_1796371307998.jpg`;
+export const ASSET_EMBLEM_SEAL = `${BASE_PREFIX}/src/assets/images/emblem_seal_ornament_1796371307295.jpg`;
 
 export function makeId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
