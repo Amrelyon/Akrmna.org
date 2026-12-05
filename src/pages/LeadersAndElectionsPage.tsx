@@ -4,6 +4,7 @@ import {
   Award,
   CheckCircle2,
   Crown,
+  Edit3,
   FileText,
   Scale,
   UserCheck,
@@ -13,6 +14,7 @@ import { doc, setDoc, updateDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { useApp } from '../contexts/AppContext';
 import { VideoEmbedPlayer } from '../components/VideoEmbedPlayer';
+import { getLawTypographyClasses } from '../utils/lawTypography';
 
 export const LeadersAndElectionsPage: React.FC = () => {
   const {
@@ -143,33 +145,51 @@ export const LeadersAndElectionsPage: React.FC = () => {
             <p className="text-sm text-[var(--text-muted)]">No rules published on this page yet.</p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {leaderLaws.map((law) => (
-                <div
-                  key={law.id}
-                  className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-2"
-                >
-                  <div className="text-xs text-[var(--text-muted)] flex items-center gap-2">
-                    <span className="text-[var(--gold-text)] font-semibold">{law.section}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{law.subject}</span>
-                  </div>
-                  <h4 className="font-cinzel text-base font-bold">{law.title}</h4>
-                  {law.referencedFromLeaderName && (
-                    <p className="text-xs text-[var(--gold-text)]">
-                      Referenced from: {law.referencedFromLeaderName}
-                    </p>
-                  )}
-                  <p className="text-xs text-[var(--text-secondary)] line-clamp-3">{law.explanation}</p>
-                  <button
-                    type="button"
-                    onClick={() => navigate('law-detail', { lawId: law.id })}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--gold-text)] hover:underline pt-1 cursor-pointer"
+              {leaderLaws.map((law) => {
+                const typo = getLawTypographyClasses(law.textStyle);
+                const canEdit = Boolean(firebaseUser && law.authorId === firebaseUser.uid);
+                return (
+                  <div
+                    key={law.id}
+                    className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-2"
                   >
-                    <Scale className="w-3.5 h-3.5" />
-                    Read Full Rule &amp; Vote
-                  </button>
-                </div>
-              ))}
+                    <div className="text-xs text-[var(--text-muted)] flex items-center gap-2">
+                      <span className="text-[var(--gold-text)] font-semibold">{law.section}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{law.subject}</span>
+                    </div>
+                    <h4 className="font-cinzel text-base font-bold">{law.title}</h4>
+                    {law.referencedFromLeaderName && (
+                      <p className="text-xs text-[var(--gold-text)]">
+                        Referenced from: {law.referencedFromLeaderName}
+                      </p>
+                    )}
+                    <p className={`text-[var(--text-secondary)] line-clamp-3 ${typo.textClass}`}>
+                      {law.explanation}
+                    </p>
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => navigate('law-detail', { lawId: law.id })}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--gold-text)] hover:underline cursor-pointer"
+                      >
+                        <Scale className="w-3.5 h-3.5" />
+                        Read Full Rule &amp; Vote
+                      </button>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => navigate('law-detail', { lawId: law.id })}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--gold-text)] cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          Edit &amp; Format
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>

@@ -61,6 +61,7 @@
         "title": { "type": "string", "minLength": 1, "maxLength": 200 },
         "explanation": { "type": "string", "minLength": 1, "maxLength": 5000 },
         "sources": { "type": "array" },
+        "textStyle": { "type": "object" },
         "referencedFromLeaderId": { "type": "string", "maxLength": 128 },
         "referencedFromLeaderName": { "type": "string", "maxLength": 120 },
         "referencedFromLawId": { "type": "string", "maxLength": 128 },
@@ -256,6 +257,10 @@
         "leaderId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "aliradaUid": { "type": "string", "maxLength": 128 },
         "aliradaTransactionId": { "type": "string", "maxLength": 128 },
+        "clientUid": { "type": "string", "maxLength": 128 },
+        "serviceType": { "type": "string", "maxLength": 80 },
+        "points": { "type": "number" },
+        "triggerMode": { "type": "string", "maxLength": 80 },
         "amount": { "type": "number" },
         "status": { "type": "string", "enum": ["paid"] },
         "paidAt": { "type": "string", "format": "date-time" }
@@ -315,6 +320,41 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "senderId", "senderName", "message", "createdAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Delegated platform administrator added by email by the founder.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "addedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "addedByEmail": { "type": "string", "maxLength": 254 },
+        "canConfigureAlirada": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "email", "addedByUid", "createdAt", "updatedAt"]
+    },
+    "AliradaPlatformConfig": {
+      "title": "AliradaPlatformConfig",
+      "description": "Global Alirada C2P SDK and payment widget configuration managed by platform admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "sdkScriptUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "widgetCode": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "dataGwp": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "buttonLabel": { "type": "string", "maxLength": 120 },
+        "autoRedirect": { "type": "boolean" },
+        "customRedirectUrl": { "type": "string", "maxLength": 500 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedByEmail": { "type": "string", "maxLength": 254 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "sdkScriptUrl", "widgetCode", "dataGwp", "updatedAt"]
     }
   },
   "firestore": {
@@ -385,6 +425,14 @@
     "/advisory_messages/{messageId}": {
       "schema": { "$ref": "#/entities/AdvisoryMessage" },
       "description": "Elected Leaders private advisory chat messages."
+    },
+    "/admins/{adminEmail}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Delegated admin emails added by the Founder."
+    },
+    "/platform_config/{configId}": {
+      "schema": { "$ref": "#/entities/AliradaPlatformConfig" },
+      "description": "Platform-wide configuration including Alirada Pay C2P SDK settings."
     }
   }
 }

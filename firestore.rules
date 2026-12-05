@@ -20,6 +20,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidEmailId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 254 && id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
     function isSignedIn() {
       return request.auth != null;
     }
@@ -32,8 +36,16 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    function isFounder() {
+      return isVerifiedUser() && request.auth.token.email != null && request.auth.token.email.lower() == 'amrelyon@gmail.com';
+    }
+
     function isAdmin() {
-      return isVerifiedUser() && request.auth.token.email == 'amrelyon@gmail.com';
+      return isFounder() || (
+        isVerifiedUser()
+        && request.auth.token.email != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower()))
+      );
     }
 
     function isElectedLeader() {
@@ -110,7 +122,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'authorId', 'authorName', 'section', 'subject',
-          'title', 'explanation', 'sources', 'referencedFromLeaderId',
+          'title', 'explanation', 'sources', 'textStyle', 'referencedFromLeaderId',
           'referencedFromLeaderName', 'referencedFromLawId',
           'createdAt', 'updatedAt'
         ])
@@ -123,6 +135,7 @@ service cloud.firestore {
         && isValidRequiredString(data.explanation, 5000)
         && data.sources is list && data.sources.size() <= 20
         && (data.sources.size() == 0 || data.sources[0] is map)
+        && (!('textStyle' in data) || data.textStyle is map)
         && (!('referencedFromLeaderId' in data) || isValidOptionalString(data.referencedFromLeaderId, 128))
         && (!('referencedFromLeaderName' in data) || isValidOptionalString(data.referencedFromLeaderName, 120))
         && (!('referencedFromLawId' in data) || isValidOptionalString(data.referencedFromLawId, 128))
@@ -341,13 +354,18 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'testId', 'userId', 'leaderId', 'aliradaUid',
-          'aliradaTransactionId', 'amount', 'status', 'paidAt'
+          'aliradaTransactionId', 'clientUid', 'serviceType', 'points', 'triggerMode',
+          'amount', 'status', 'paidAt'
         ])
         && isValidId(data.testId)
         && isValidId(data.userId)
         && isValidId(data.leaderId)
         && isValidRequiredString(data.aliradaUid, 128)
         && isValidRequiredString(data.aliradaTransactionId, 128)
+        && (!('clientUid' in data) || isValidOptionalString(data.clientUid, 128))
+        && (!('serviceType' in data) || isValidOptionalString(data.serviceType, 80))
+        && (!('points' in data) || data.points is number)
+        && (!('triggerMode' in data) || isValidOptionalString(data.triggerMode, 80))
         && data.amount is number && data.amount >= 0
         && data.status == 'paid'
         && data.paidAt is string && data.paidAt.size() <= 40;
@@ -413,6 +431,42 @@ service cloud.firestore {
         && (!('senderRole' in data) || isValidOptionalString(data.senderRole, 40))
         && isValidRequiredString(data.message, 2000)
         && data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    function isValidAdminDoc(data) {
+      return data.keys().hasAll(['id', 'email', 'addedByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'email', 'displayName', 'addedByUid', 'addedByEmail',
+          'canConfigureAlirada', 'createdAt', 'updatedAt'
+        ])
+        && isValidEmailId(data.id)
+        && isValidEmailId(data.email)
+        && (!('displayName' in data) || isValidOptionalString(data.displayName, 120))
+        && isValidId(data.addedByUid)
+        && (!('addedByEmail' in data) || isValidOptionalString(data.addedByEmail, 254))
+        && (!('canConfigureAlirada' in data) || data.canConfigureAlirada is bool)
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidAliradaConfig(data) {
+      return data.keys().hasAll(['id', 'sdkScriptUrl', 'widgetCode', 'dataGwp', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'sdkScriptUrl', 'widgetCode', 'dataGwp', 'ownerUid',
+          'buttonLabel', 'autoRedirect', 'customRedirectUrl',
+          'updatedByUid', 'updatedByEmail', 'updatedAt'
+        ])
+        && data.id == 'alirada'
+        && isValidRequiredString(data.sdkScriptUrl, 500)
+        && isValidRequiredString(data.widgetCode, 128)
+        && isValidRequiredString(data.dataGwp, 4000)
+        && (!('ownerUid' in data) || isValidOptionalString(data.ownerUid, 128))
+        && (!('buttonLabel' in data) || isValidOptionalString(data.buttonLabel, 120))
+        && (!('autoRedirect' in data) || data.autoRedirect is bool)
+        && (!('customRedirectUrl' in data) || isValidOptionalString(data.customRedirectUrl, 500))
+        && (!('updatedByUid' in data) || isValidOptionalString(data.updatedByUid, 128))
+        && (!('updatedByEmail' in data) || isValidOptionalString(data.updatedByEmail, 254))
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
     }
 
     // ==================== COLLECTION RULES ====================
@@ -508,7 +562,7 @@ service cloud.firestore {
         && (existing().authorId == request.auth.uid || isAdmin())
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'section', 'subject', 'title', 'explanation', 'sources',
-          'authorName', 'updatedAt'
+          'textStyle', 'authorName', 'updatedAt'
         ]);
       allow delete: if isValidId(lawId)
         && isElectedLeader()
@@ -816,6 +870,35 @@ service cloud.firestore {
         && incoming().id == messageId
         && incoming().senderId == request.auth.uid;
       allow delete: if isValidId(messageId) && (isAdmin() || (isElectedLeader() && existing().senderId == request.auth.uid));
+    }
+
+    match /admins/{adminEmail} {
+      allow get: if isValidEmailId(adminEmail) && (
+        isAdmin() ||
+        (isVerifiedUser() && request.auth.token.email != null && request.auth.token.email.lower() == adminEmail)
+      );
+      allow list: if isAdmin();
+      allow create: if isValidEmailId(adminEmail)
+        && isFounder()
+        && isValidAdminDoc(incoming())
+        && incoming().id == adminEmail
+        && incoming().email == adminEmail;
+      allow update: if isValidEmailId(adminEmail)
+        && isFounder()
+        && isValidAdminDoc(incoming())
+        && incoming().id == existing().id
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidEmailId(adminEmail) && isFounder();
+    }
+
+    match /platform_config/{configId} {
+      allow get: if configId == 'alirada';
+      allow list: if isAdmin();
+      allow create, update: if configId == 'alirada'
+        && isAdmin()
+        && isValidAliradaConfig(incoming());
+      allow delete: if configId == 'alirada' && isFounder();
     }
   }
 }

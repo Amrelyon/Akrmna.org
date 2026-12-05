@@ -16,14 +16,18 @@ import {
   FOUNDER_EMAIL,
   FOUNDER_NAME,
   handleFirestoreError,
+  isFirebaseConfigured,
   OperationType,
   signInWithGoogle,
   signOutUser,
   testConnection,
 } from '../firebase';
 import { seedFoundingConstitutionIfEmpty } from '../data/foundingSeed';
+import { DEFAULT_ALIRADA_CONFIG } from '../data/aliradaDefaults';
 import {
+  AdminUser,
   AdvisoryMessage,
+  AliradaPlatformConfig,
   AppView,
   BookText,
   Candidate,
@@ -54,7 +58,10 @@ interface AppContextValue {
   currentUserPublic: UserPublic | null;
   currentUserPrivate: UserPrivate | null;
   isFounderAdmin: boolean;
+  isPlatformAdmin: boolean;
   isElectedLeader: boolean;
+  admins: AdminUser[];
+  aliradaConfig: AliradaPlatformConfig;
   activeView: AppView;
   selectedLawId: string | null;
   selectedProfileUid: string | null;
@@ -151,6 +158,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [publicDrafts, setPublicDrafts] = useState<DraftLaw[]>([]);
   const [myDrafts, setMyDrafts] = useState<DraftLaw[]>([]);
   const [advisoryMessages, setAdvisoryMessages] = useState<AdvisoryMessage[]>([]);
+  const [admins, setAdmins] = useState<AdminUser[]>([]);
+  const [myAdminRecord, setMyAdminRecord] = useState<AdminUser | null>(null);
+  const [aliradaConfig, setAliradaConfig] = useState<AliradaPlatformConfig>(DEFAULT_ALIRADA_CONFIG);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -233,6 +243,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       firebaseUser.email?.toLowerCase() === FOUNDER_EMAIL.toLowerCase()
   );
 
+  const isPlatformAdmin = Boolean(isFounderAdmin || myAdminRecord);
+
   const isElectedLeader = useMemo(() => {
     if (isFounderAdmin) return true;
     if (!firebaseUser) return false;
@@ -241,6 +253,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Auth listener & profile provisioning
   useEffect(() => {
+    if (!isFirebaseConfigured || !auth || !db) {
+      setAuthReady(true);
+      return;
+    }
     const unsub = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
       setAuthReady(true);
@@ -306,6 +322,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             });
           }
           await seedFoundingConstitutionIfEmpty(user.uid);
+          const aliradaRef = doc(db, 'platform_config', 'alirada');
+          const aliradaSnap = await getDoc(aliradaRef);
+          if (!aliradaSnap.exists()) {
+            await setDoc(aliradaRef, {
+              ...DEFAULT_ALIRADA_CONFIG,
+              updatedByUid: user.uid,
+              updatedByEmail: user.email || FOUNDER_EMAIL,
+              updatedAt: now,
+            });
+          }
         }
       } catch (err) {
         console.error('Profile initialization error:', err);
@@ -317,6 +343,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Live public collections
   useEffect(() => {
+    if (!isFirebaseConfigured || !db) return;
     const unsubs: Array<() => void> = [];
 
     unsubs.push(
@@ -410,18 +437,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         (err) => handleFirestoreError(err, OperationType.LIST, 'draft_laws')
       )
     );
+    unsubs.push(
+      onSnapshot(
+        doc(db, 'platform_config', 'alirada'),
+        (snap) => {
+          if (snap.exists()) {
+            setAliradaConfig(snap.data() as AliradaPlatformConfig);
+          } else {
+            setAliradaConfig(DEFAULT_ALIRADA_CONFIG);
+          }
+        },
+        (err) => handleFirestoreError(err, OperationType.GET, 'platform_config/alirada')
+      )
+    );
 
     return () => unsubs.forEach((u) => u());
   }, []);
 
   // Auth-gated private & role-scoped listeners
   useEffect(() => {
-    if (!firebaseUser) {
+    if (!isFirebaseConfigured || !db || !firebaseUser) {
       setNotifications([]);
       setTestPayments([]);
       setMyDrafts([]);
       setAdvisoryMessages([]);
       setVideoReports([]);
+      setMyAdminRecord(null);
+      setAdmins([]);
       return;
     }
 
@@ -463,9 +505,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       )
     );
 
+    const normalizedEmail = firebaseUser.email?.trim().toLowerCase();
+    if (normalizedEmail && firebaseUser.emailVerified) {
+      unsubs.push(
+        onSnapshot(
+          doc(db, 'admins', normalizedEmail),
+          (snap) => {
+            setMyAdminRecord(snap.exists() ? (snap.data() as AdminUser) : null);
+          },
+          (err) => handleFirestoreError(err, OperationType.GET, `admins/${normalizedEmail}`)
+        )
+      );
+    } else {
+      setMyAdminRecord(null);
+    }
+
+    if (isPlatformAdmin) {
+      unsubs.push(
+        onSnapshot(
+          collection(db, 'admins'),
+          (snap) => setAdmins(snap.docs.map((d) => d.data() as AdminUser)),
+          (err) => handleFirestoreError(err, OperationType.LIST, 'admins')
+        )
+      );
+    } else {
+      setAdmins([]);
+    }
+
     unsubs.push(
       onSnapshot(
-        isFounderAdmin
+        isPlatformAdmin
           ? collection(db, 'test_payments')
           : query(collection(db, 'test_payments'), where('userId', '==', firebaseUser.uid)),
         (snap) => setTestPayments(snap.docs.map((d) => d.data() as TestPayment)),
@@ -494,7 +563,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     return () => unsubs.forEach((u) => u());
-  }, [firebaseUser, isFounderAdmin, isElectedLeader]);
+  }, [firebaseUser, isFounderAdmin, isPlatformAdmin, isElectedLeader]);
 
   // Automatic Majority Promotion (runs when Founder Admin is signed in)
   useEffect(() => {
@@ -593,6 +662,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const castLawVote = useCallback(
     async (lawId: string, choice: 'agree' | 'disagree') => {
+      if (!isFirebaseConfigured || !db) {
+        showToast('Database configuration is missing.');
+        return;
+      }
       if (!firebaseUser) {
         showToast('Please sign in with Google to vote on constitutional rules.');
         return;
@@ -617,6 +690,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const castLeaderVote = useCallback(
     async (targetUserId: string) => {
+      if (!isFirebaseConfigured || !db) {
+        showToast('Database configuration is missing.');
+        return;
+      }
       if (!firebaseUser) {
         showToast('Please sign in with Google to cast your leadership vote.');
         return;
@@ -638,6 +715,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const markNotificationRead = useCallback(async (notifId: string) => {
+    if (!isFirebaseConfigured || !db) return;
     try {
       await updateDoc(doc(db, 'notifications', notifId), { isRead: true });
     } catch (err) {
@@ -674,7 +752,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     currentUserPublic,
     currentUserPrivate,
     isFounderAdmin,
+    isPlatformAdmin,
     isElectedLeader,
+    admins,
+    aliradaConfig,
     activeView,
     selectedLawId,
     selectedProfileUid,

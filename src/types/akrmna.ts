@@ -17,6 +17,7 @@ export type AppView =
   | 'graduates'
   | 'advisory-chat'
   | 'dashboard'
+  | 'admin'
   | 'profile'
   | 'draft-view'
   | 'certificate-view';
@@ -70,6 +71,15 @@ export interface HolySourceReference {
   link?: string;
 }
 
+export interface LawTextStyle {
+  fontWeight?: 'normal' | 'medium' | 'semibold' | 'bold';
+  fontSize?: 'sm' | 'base' | 'lg' | 'xl';
+  lineHeight?: 'normal' | 'relaxed' | 'loose';
+  letterSpacing?: 'tight' | 'normal' | 'wide';
+  paragraphSpacing?: 'compact' | 'normal' | 'spacious';
+  textAlign?: 'left' | 'center' | 'justify';
+}
+
 export interface Law {
   id: string;
   authorId: string;
@@ -79,6 +89,7 @@ export interface Law {
   title: string;
   explanation: string;
   sources: HolySourceReference[];
+  textStyle?: LawTextStyle;
   referencedFromLeaderId?: string;
   referencedFromLeaderName?: string;
   referencedFromLawId?: string;
@@ -242,6 +253,10 @@ export interface TestPayment {
   leaderId: string;
   aliradaUid: string;
   aliradaTransactionId: string;
+  clientUid?: string;
+  serviceType?: string;
+  points?: number;
+  triggerMode?: string;
   amount: number;
   status: 'paid';
   paidAt: string;
@@ -284,4 +299,40 @@ export interface AdvisoryMessage {
   senderRole?: string;
   message: string;
   createdAt: string;
+}
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  displayName?: string;
+  addedByUid: string;
+  addedByEmail?: string;
+  canConfigureAlirada?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AliradaPlatformConfig {
+  id: 'alirada';
+  sdkScriptUrl: string;
+  widgetCode: string;
+  dataGwp: string;
+  ownerUid?: string;
+  buttonLabel?: string;
+  autoRedirect?: boolean;
+  customRedirectUrl?: string;
+  updatedByUid?: string;
+  updatedByEmail?: string;
+  updatedAt: string;
+}
+
+export interface AliradaWidgetTriggerPayload {
+  tx_id?: string;
+  service_type?: string;
+  client_uid?: string;
+  target_uid?: string;
+  points?: number;
+  trigger_mode?: string;
+  redirect_url?: string;
+  client_info?: Record<string, unknown> | string;
 }

@@ -4,6 +4,7 @@ import {
   Ban,
   BookMarked,
   CheckCircle2,
+  Edit3,
   ExternalLink,
   Eye,
   EyeOff,
@@ -26,7 +27,9 @@ import { db, handleFirestoreError, OperationType } from '../firebase';
 import { ASSET_HERO_BANNER, makeId } from '../data/foundingSeed';
 import { useApp } from '../contexts/AppContext';
 import { CommentsThread } from '../components/CommentsThread';
+import { LawEditorPanel } from '../components/LawEditorPanel';
 import { VideoEmbedPlayer } from '../components/VideoEmbedPlayer';
+import { getLawTypographyClasses } from '../utils/lawTypography';
 import { ScopeFilter, VideoEntry } from '../types/akrmna';
 
 export const ConstitutionPage: React.FC = () => {
@@ -74,6 +77,10 @@ export const ConstitutionPage: React.FC = () => {
   const [hideReasonWord, setHideReasonWord] = useState('Offtopic');
   const [replyingVideoId, setReplyingVideoId] = useState<string | null>(null);
   const [leaderReplyText, setLeaderReplyText] = useState('');
+
+  // Authoring Elected Leader edit & delete controls
+  const [editingLawId, setEditingLawId] = useState<string | null>(null);
+  const [confirmDeleteLawId, setConfirmDeleteLawId] = useState<string | null>(null);
 
   const uniqueSections = useMemo(
     () => Array.from(new Set(laws.map((l) => l.section))).sort(),
@@ -312,27 +319,106 @@ export const ConstitutionPage: React.FC = () => {
       }
     };
 
+    const canEditActiveLaw = Boolean(
+      firebaseUser && isElectedLeader && (activeLaw.authorId === firebaseUser.uid || isFounderAdmin)
+    );
+    const activeLawTypo = getLawTypographyClasses(activeLaw.textStyle);
+    const activeExplanationParagraphs = activeLaw.explanation
+      .split(/\n+/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+
+    const handleDeleteLaw = async (lawId: string) => {
+      if (!canEditActiveLaw) return;
+      try {
+        await deleteDoc(doc(db, 'laws', lawId));
+        setConfirmDeleteLawId(null);
+        setEditingLawId(null);
+        showToast('Constitutional article deleted.');
+        navigate('constitution');
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, `laws/${lawId}`);
+      }
+    };
+
     return (
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => navigate('constitution')}
+            onClick={() => {
+              setEditingLawId(null);
+              navigate('constitution');
+            }}
             className="inline-flex items-center gap-2 text-xs font-medium text-[var(--gold-text)] hover:underline cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
             All Constitutional Laws
           </button>
 
-          <button
-            type="button"
-            onClick={() => handleCopyShareLink(activeLaw.id)}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[var(--gold-primary)] bg-[var(--gold-soft)] text-[var(--gold-text)] text-xs font-semibold hover:bg-[var(--gold-primary)] hover:text-[var(--gold-ink)] transition-colors cursor-pointer"
-          >
-            <Share2 className="w-3.5 h-3.5" />
-            Share Official Law Link
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {canEditActiveLaw && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditingLawId((prev) => (prev === activeLaw.id ? null : activeLaw.id))
+                  }
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--gold-primary)] text-[var(--gold-ink)] text-xs font-semibold hover:bg-[var(--gold-hover)] transition-colors cursor-pointer"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  {editingLawId === activeLaw.id ? 'Close Editor' : 'Edit Law & Text Organizer'}
+                </button>
+
+                {confirmDeleteLawId === activeLaw.id ? (
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteLaw(activeLaw.id)}
+                      className="px-3 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      Confirm Delete
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteLawId(null)}
+                      className="px-2.5 py-2 rounded-lg border border-[var(--border-subtle)] text-xs text-[var(--text-muted)] cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteLawId(activeLaw.id)}
+                    className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-red-400/40 text-red-400 text-xs font-semibold hover:bg-red-950/20 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Delete
+                  </button>
+                )}
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={() => handleCopyShareLink(activeLaw.id)}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[var(--gold-primary)] bg-[var(--gold-soft)] text-[var(--gold-text)] text-xs font-semibold hover:bg-[var(--gold-primary)] hover:text-[var(--gold-ink)] transition-colors cursor-pointer"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              Share Official Law Link
+            </button>
+          </div>
         </div>
+
+        {canEditActiveLaw && editingLawId === activeLaw.id && (
+          <LawEditorPanel
+            key={activeLaw.id}
+            existingLaw={activeLaw}
+            onSaved={() => setEditingLawId(null)}
+            onCancel={() => setEditingLawId(null)}
+          />
+        )}
 
         {/* Highlighted Official Law Article */}
         <article className="rounded-xl border border-[var(--gold-primary)] bg-[var(--bg-surface)] p-6 sm:p-8 space-y-6">
@@ -385,12 +471,28 @@ export const ConstitutionPage: React.FC = () => {
               <span className="tabular-nums">
                 {new Date(activeLaw.createdAt).toLocaleDateString()}
               </span>
+              {activeLaw.updatedAt && activeLaw.updatedAt !== activeLaw.createdAt && (
+                <>
+                  <span aria-hidden="true" className="mx-2">
+                    ·
+                  </span>
+                  <span className="text-[var(--text-muted)] tabular-nums">
+                    Edited {new Date(activeLaw.updatedAt).toLocaleDateString()}
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
-          <p className="text-base text-[var(--text-secondary)] leading-relaxed whitespace-pre-wrap max-w-4xl">
-            {activeLaw.explanation}
-          </p>
+          <div
+            className={`max-w-4xl text-[var(--text-secondary)] ${activeLawTypo.containerClass}`}
+          >
+            {activeExplanationParagraphs.map((para, idx) => (
+              <p key={idx} className={activeLawTypo.textClass}>
+                {para}
+              </p>
+            ))}
+          </div>
 
           {/* Ordered Holy Text Sources */}
           <div className="space-y-3 pt-4 border-t border-[var(--border-subtle)]">
@@ -1027,6 +1129,10 @@ export const ConstitutionPage: React.FC = () => {
             const stats = getLawStats(law.id, scopeFilter);
             const attachedVideos = videos.filter((v) => v.lawId === law.id && !v.isHidden);
             const pinnedLeaderVideo = attachedVideos.find((v) => v.isLeaderVideo);
+            const lawTypo = getLawTypographyClasses(law.textStyle);
+            const canEditCard = Boolean(
+              firebaseUser && isElectedLeader && (law.authorId === firebaseUser.uid || isFounderAdmin)
+            );
 
             return (
               <article
@@ -1060,7 +1166,7 @@ export const ConstitutionPage: React.FC = () => {
                     </h3>
                   </button>
 
-                  <p className="text-sm text-[var(--text-secondary)] line-clamp-3 leading-relaxed">
+                  <p className={`text-[var(--text-secondary)] line-clamp-3 ${lawTypo.textClass}`}>
                     {law.explanation}
                   </p>
 
@@ -1097,7 +1203,7 @@ export const ConstitutionPage: React.FC = () => {
                   )}
                 </div>
 
-                {/* Card Footer: Leader Link, Vote Controls, Open & Share */}
+                {/* Card Footer: Leader Link, Vote Controls, Open, Edit & Share */}
                 <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
                   <button
                     type="button"
@@ -1134,6 +1240,20 @@ export const ConstitutionPage: React.FC = () => {
                       <span className="tabular-nums">{stats.disagree}</span>
                     </button>
 
+                    {canEditCard && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingLawId(law.id);
+                          navigate('law-detail', { lawId: law.id });
+                        }}
+                        title="Edit Law & Text Organizer"
+                        className="p-1.5 rounded-lg border border-[var(--border-hairline)] text-[var(--gold-text)] hover:border-[var(--gold-primary)] cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => handleCopyShareLink(law.id)}
@@ -1145,7 +1265,10 @@ export const ConstitutionPage: React.FC = () => {
 
                     <button
                       type="button"
-                      onClick={() => navigate('law-detail', { lawId: law.id })}
+                      onClick={() => {
+                        setEditingLawId(null);
+                        navigate('law-detail', { lawId: law.id });
+                      }}
                       className="px-3 py-1.5 rounded-lg bg-[var(--gold-primary)] text-[var(--gold-ink)] text-xs font-semibold hover:bg-[var(--gold-hover)] cursor-pointer"
                     >
                       Open

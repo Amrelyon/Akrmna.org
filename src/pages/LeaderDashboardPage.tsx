@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowUp,
   Award,
   Ban,
   BookOpen,
+  Check,
   CheckCircle2,
+  Copy,
   CopyPlus,
+  Edit3,
   LayoutDashboard,
   Lock,
   Plus,
@@ -19,10 +20,10 @@ import { deleteDoc, doc, setDoc, updateDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { makeId } from '../data/foundingSeed';
 import { useApp } from '../contexts/AppContext';
+import { LawEditorPanel } from '../components/LawEditorPanel';
 import {
-  HolySourceReference,
-  HolySourceType,
   Law,
+  LeaderTest,
   TestQuestion,
   TestSection,
 } from '../types/akrmna';
@@ -37,6 +38,7 @@ export const LeaderDashboardPage: React.FC = () => {
     isFounderAdmin,
     electedLeaders,
     laws,
+    tests,
     videos,
     videoReports,
     usersPublic,
@@ -46,23 +48,9 @@ export const LeaderDashboardPage: React.FC = () => {
 
   const [tab, setTab] = useState<StudioTab>('law');
 
-  // Author Law State
-  const [lawSection, setLawSection] = useState('Foundational Governance');
-  const [lawSubject, setLawSubject] = useState('');
-  const [lawTitle, setLawTitle] = useState('');
-  const [lawExplanation, setLawExplanation] = useState('');
-  const [sources, setSources] = useState<HolySourceReference[]>([
-    {
-      id: makeId('src'),
-      type: 'Quran',
-      order: 1,
-      referenceTitle: '',
-      exactText: '',
-      description: '',
-      link: '',
-    },
-  ]);
-  const [savingLaw, setSavingLaw] = useState(false);
+  // Author & Edit Law State
+  const [editingLaw, setEditingLaw] = useState<Law | null>(null);
+  const [confirmDeleteLawId, setConfirmDeleteLawId] = useState<string | null>(null);
 
   // Book Text Studio State
   const [bookName, setBookName] = useState('Quran');
@@ -76,12 +64,15 @@ export const LeaderDashboardPage: React.FC = () => {
   const [savingBook, setSavingBook] = useState(false);
 
   // Test Builder State
+  const [editingTestId, setEditingTestId] = useState<string | null>(null);
   const [testTitle, setTestTitle] = useState('');
   const [testDesc, setTestDesc] = useState('');
   const [testLevel, setTestLevel] = useState('Level I Certification');
   const [testPrice, setTestPrice] = useState(0);
   const [testCurrency, setTestCurrency] = useState('USD');
   const [testPassPct, setTestPassPct] = useState(70);
+  const [testAliradaUid, setTestAliradaUid] = useState('');
+  const [confirmDeleteTestId, setConfirmDeleteTestId] = useState<string | null>(null);
   const [testSections, setTestSections] = useState<TestSection[]>([
     {
       id: makeId('sec'),
@@ -111,6 +102,7 @@ export const LeaderDashboardPage: React.FC = () => {
   const [aliradaUid, setAliradaUid] = useState(
     myLeaderRecord?.aliradaUid || currentUserPublic?.aliradaUid || ''
   );
+  const [copiedSdk, setCopiedSdk] = useState(false);
 
   // Moderation state
   const [hideWords, setHideWords] = useState<Record<string, string>>({});
@@ -128,75 +120,15 @@ export const LeaderDashboardPage: React.FC = () => {
     );
   }
 
-  // ==================== AUTHOR LAW HANDLERS ====================
-  const addSourceSlot = () => {
-    setSources((prev) => [
-      ...prev,
-      {
-        id: makeId('src'),
-        type: 'Quran',
-        order: prev.length + 1,
-        referenceTitle: '',
-        exactText: '',
-        description: '',
-        link: '',
-      },
-    ]);
-  };
-
-  const moveSource = (idx: number, dir: -1 | 1) => {
-    const target = idx + dir;
-    if (target < 0 || target >= sources.length) return;
-    const copy = [...sources];
-    const [item] = copy.splice(idx, 1);
-    copy.splice(target, 0, item);
-    setSources(copy.map((s, i) => ({ ...s, order: i + 1 })));
-  };
-
-  const handlePublishLaw = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!lawTitle.trim() || !lawExplanation.trim() || !lawSection.trim() || !lawSubject.trim()) {
-      return;
-    }
-    setSavingLaw(true);
-    const id = makeId('law');
-    const now = new Date().toISOString();
-    const cleanedSources = sources
-      .filter((s) => s.exactText.trim() || s.referenceTitle.trim())
-      .map((s, idx) => ({ ...s, order: idx + 1 }));
-
+  // ==================== LAW DELETE HANDLER ====================
+  const handleDeleteLaw = async (lawId: string) => {
     try {
-      await setDoc(doc(db, 'laws', id), {
-        id,
-        authorId: firebaseUser.uid,
-        authorName: currentUserPublic?.displayName || firebaseUser.displayName || 'Elected Leader',
-        section: lawSection.trim(),
-        subject: lawSubject.trim(),
-        title: lawTitle.trim(),
-        explanation: lawExplanation.trim(),
-        sources: cleanedSources,
-        createdAt: now,
-        updatedAt: now,
-      });
-      setLawTitle('');
-      setLawSubject('');
-      setLawExplanation('');
-      setSources([
-        {
-          id: makeId('src'),
-          type: 'Quran',
-          order: 1,
-          referenceTitle: '',
-          exactText: '',
-          description: '',
-          link: '',
-        },
-      ]);
-      showToast('Constitutional Law published to Main Constitution & your Leader Page.');
+      await deleteDoc(doc(db, 'laws', lawId));
+      if (editingLaw?.id === lawId) setEditingLaw(null);
+      setConfirmDeleteLawId(null);
+      showToast('Constitutional article deleted.');
     } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, `laws/${id}`);
-    } finally {
-      setSavingLaw(false);
+      handleFirestoreError(err, OperationType.DELETE, `laws/${lawId}`);
     }
   };
 
@@ -214,6 +146,7 @@ export const LeaderDashboardPage: React.FC = () => {
         title: sourceLaw.title,
         explanation: sourceLaw.explanation,
         sources: sourceLaw.sources,
+        ...(sourceLaw.textStyle ? { textStyle: sourceLaw.textStyle } : {}),
         referencedFromLeaderId: sourceLaw.authorId,
         referencedFromLeaderName: sourceLaw.authorName,
         referencedFromLawId: sourceLaw.id,
@@ -319,9 +252,61 @@ export const LeaderDashboardPage: React.FC = () => {
     );
   };
 
+  const resetTestBuilder = () => {
+    setEditingTestId(null);
+    setTestTitle('');
+    setTestDesc('');
+    setTestLevel('Level I Certification');
+    setTestPrice(0);
+    setTestCurrency('USD');
+    setTestPassPct(70);
+    setTestAliradaUid('');
+    setTestSections([
+      {
+        id: makeId('sec'),
+        title: 'Section 1: Core Principles',
+        questions: [
+          {
+            id: makeId('q'),
+            prompt: '',
+            options: ['', '', '', ''],
+            correctIndex: 0,
+            timeSeconds: 45,
+            points: 10,
+          },
+        ],
+      },
+    ]);
+  };
+
+  const startEditTest = (test: LeaderTest) => {
+    setEditingTestId(test.id);
+    setTestTitle(test.title);
+    setTestDesc(test.description || '');
+    setTestLevel(test.levelOrSection || 'Level I Certification');
+    setTestPrice(test.price);
+    setTestCurrency(test.currency || 'USD');
+    setTestPassPct(test.passingPercentage);
+    setTestAliradaUid(test.aliradaUid || '');
+    setTestSections(test.sections);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDeleteTest = async (testId: string) => {
+    try {
+      await deleteDoc(doc(db, 'tests', testId));
+      if (editingTestId === testId) resetTestBuilder();
+      setConfirmDeleteTestId(null);
+      showToast('Higher Law examination deleted.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `tests/${testId}`);
+    }
+  };
+
   const handlePublishTest = async (e: React.FormEvent) => {
     e.preventDefault();
     const effectiveAliradaUid =
+      testAliradaUid.trim() ||
       aliradaUid.trim() ||
       myLeaderRecord?.aliradaUid ||
       currentUserPublic?.aliradaUid ||
@@ -344,29 +329,47 @@ export const LeaderDashboardPage: React.FC = () => {
     }
 
     setSavingTest(true);
-    const id = makeId('test');
     const now = new Date().toISOString();
     try {
-      await setDoc(doc(db, 'tests', id), {
-        id,
-        leaderId: firebaseUser.uid,
-        leaderName: currentUserPublic?.displayName || firebaseUser.displayName || 'Elected Leader',
-        aliradaUid: effectiveAliradaUid,
-        title: testTitle.trim(),
-        description: testDesc.trim(),
-        levelOrSection: testLevel.trim(),
-        price: Number(testPrice) || 0,
-        currency: testCurrency.trim() || 'USD',
-        passingPercentage: Math.min(100, Math.max(1, Number(testPassPct) || 70)),
-        sections: validSections,
-        createdAt: now,
-        updatedAt: now,
-      });
-      setTestTitle('');
-      setTestDesc('');
-      showToast('Higher Law Certification Test published with Alirada Pay!');
+      if (editingTestId) {
+        await updateDoc(doc(db, 'tests', editingTestId), {
+          aliradaUid: effectiveAliradaUid,
+          title: testTitle.trim(),
+          description: testDesc.trim(),
+          levelOrSection: testLevel.trim(),
+          price: Number(testPrice) || 0,
+          currency: testCurrency.trim() || 'USD',
+          passingPercentage: Math.min(100, Math.max(1, Number(testPassPct) || 70)),
+          sections: validSections,
+          updatedAt: now,
+        });
+        showToast('Higher Law Certification Test updated with Alirada Pay settings!');
+      } else {
+        const id = makeId('test');
+        await setDoc(doc(db, 'tests', id), {
+          id,
+          leaderId: firebaseUser.uid,
+          leaderName: currentUserPublic?.displayName || firebaseUser.displayName || 'Elected Leader',
+          aliradaUid: effectiveAliradaUid,
+          title: testTitle.trim(),
+          description: testDesc.trim(),
+          levelOrSection: testLevel.trim(),
+          price: Number(testPrice) || 0,
+          currency: testCurrency.trim() || 'USD',
+          passingPercentage: Math.min(100, Math.max(1, Number(testPassPct) || 70)),
+          sections: validSections,
+          createdAt: now,
+          updatedAt: now,
+        });
+        showToast('Higher Law Certification Test published with Alirada Pay!');
+      }
+      resetTestBuilder();
     } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, `tests/${id}`);
+      handleFirestoreError(
+        err,
+        editingTestId ? OperationType.UPDATE : OperationType.CREATE,
+        editingTestId ? `tests/${editingTestId}` : 'tests'
+      );
     } finally {
       setSavingTest(false);
     }
@@ -391,7 +394,18 @@ export const LeaderDashboardPage: React.FC = () => {
     }
   };
 
+  const myAuthoredLaws = laws.filter(
+    (l) => l.authorId === firebaseUser.uid || isFounderAdmin
+  );
+  const myPublishedTests = tests.filter(
+    (t) => t.leaderId === firebaseUser.uid || isFounderAdmin
+  );
   const otherLeadersLaws = laws.filter((l) => l.authorId !== firebaseUser.uid);
+  const resolvedLeaderAliradaUid =
+    aliradaUid.trim() ||
+    myLeaderRecord?.aliradaUid ||
+    currentUserPublic?.aliradaUid ||
+    `ALIRADA-${firebaseUser.uid.slice(0, 8).toUpperCase()}`;
 
   const tabs: { id: StudioTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'law', label: 'Author Law', icon: Scale },
@@ -449,203 +463,91 @@ export const LeaderDashboardPage: React.FC = () => {
         })}
       </div>
 
-      {/* TAB 1: AUTHOR LAW */}
+      {/* TAB 1: AUTHOR & EDIT CONSTITUTIONAL LAWS WITH TEXT ORGANIZER */}
       {tab === 'law' && (
-        <form
-          onSubmit={handlePublishLaw}
-          className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-5"
-        >
-          <h3 className="font-cinzel text-lg font-bold text-[var(--gold-text)]">
-            Author New Constitutional Rule
-          </h3>
+        <div className="space-y-6">
+          <LawEditorPanel
+            key={editingLaw?.id || 'new-law'}
+            existingLaw={editingLaw || undefined}
+            onSaved={() => setEditingLaw(null)}
+            onCancel={editingLaw ? () => setEditingLaw(null) : undefined}
+          />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-[var(--text-secondary)]">Section</label>
-              <input
-                type="text"
-                required
-                value={lawSection}
-                onChange={(e) => setLawSection(e.target.value)}
-                placeholder="e.g. Foundational Governance"
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-[var(--text-secondary)]">Subject</label>
-              <input
-                type="text"
-                required
-                value={lawSubject}
-                onChange={(e) => setLawSubject(e.target.value)}
-                placeholder="e.g. Judicial Impartiality"
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm"
-              />
-            </div>
-          </div>
+          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
+            <h3 className="font-cinzel text-lg font-bold text-[var(--gold-text)]">
+              My Authored Constitutional Laws ({myAuthoredLaws.length})
+            </h3>
+            {myAuthoredLaws.length === 0 ? (
+              <p className="text-xs text-[var(--text-muted)]">
+                You have not published any constitutional rules yet.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {myAuthoredLaws.map((law) => (
+                  <div
+                    key={law.id}
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4 flex flex-wrap items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1 max-w-2xl">
+                      <div className="text-xs text-[var(--text-muted)]">
+                        {law.section} · {law.subject} · Size: {law.textStyle?.fontSize || 'base'} ·
+                        Weight: {law.textStyle?.fontWeight || 'normal'}
+                      </div>
+                      <h4 className="font-cinzel text-base font-bold text-[var(--text-primary)]">
+                        {law.title}
+                      </h4>
+                      <p className="text-xs text-[var(--text-secondary)] line-clamp-2">
+                        {law.explanation}
+                      </p>
+                    </div>
 
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-[var(--text-secondary)]">Rule Title</label>
-            <input
-              type="text"
-              required
-              value={lawTitle}
-              onChange={(e) => setLawTitle(e.target.value)}
-              placeholder="Article Title..."
-              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-[var(--text-secondary)]">
-              Rule Explanation &amp; Legal Commentary
-            </label>
-            <textarea
-              rows={4}
-              required
-              value={lawExplanation}
-              onChange={(e) => setLawExplanation(e.target.value)}
-              placeholder="Explain the constitutional rule and its civic application..."
-              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm"
-            />
-          </div>
-
-          {/* Ordered Holy Text Sources */}
-          <div className="space-y-3 pt-2 border-t border-[var(--border-subtle)]">
-            <div className="flex items-center justify-between">
-              <h4 className="text-sm font-semibold text-[var(--text-primary)]">
-                Holy Text References (Quran, Hadeeth, Bible &amp; Optional Open Sources)
-              </h4>
-              <button
-                type="button"
-                onClick={addSourceSlot}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[var(--gold-primary)] text-[var(--gold-text)] text-xs font-semibold cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Add Source
-              </button>
-            </div>
-
-            {sources.map((src, idx) => (
-              <div
-                key={src.id}
-                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4 space-y-3"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono-tabular text-xs font-bold text-[var(--gold-text)]">
-                    Order #{idx + 1}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => moveSource(idx, -1)}
-                      disabled={idx === 0}
-                      className="p-1 rounded border border-[var(--border-subtle)] disabled:opacity-30 cursor-pointer"
-                    >
-                      <ArrowUp className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => moveSource(idx, 1)}
-                      disabled={idx === sources.length - 1}
-                      className="p-1 rounded border border-[var(--border-subtle)] disabled:opacity-30 cursor-pointer"
-                    >
-                      <ArrowDown className="w-3.5 h-3.5" />
-                    </button>
-                    {sources.length > 1 && (
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        onClick={() =>
-                          setSources((prev) =>
-                            prev.filter((_, i) => i !== idx).map((s, i) => ({ ...s, order: i + 1 }))
-                          )
-                        }
-                        className="p-1 rounded text-red-400 cursor-pointer"
+                        onClick={() => {
+                          setEditingLaw(law);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--gold-primary)] text-[var(--gold-ink)] text-xs font-semibold hover:bg-[var(--gold-hover)] cursor-pointer"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Edit3 className="w-3.5 h-3.5" />
+                        Edit &amp; Text Organizer
                       </button>
-                    )}
+
+                      {confirmDeleteLawId === law.id ? (
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteLaw(law.id)}
+                            className="px-3 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold cursor-pointer"
+                          >
+                            Confirm Delete
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteLawId(null)}
+                            className="px-2.5 py-2 rounded-lg border border-[var(--border-subtle)] text-xs text-[var(--text-muted)] cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteLawId(law.id)}
+                          className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-red-400/40 text-red-400 text-xs font-semibold cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Delete
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <select
-                    value={src.type}
-                    onChange={(e) =>
-                      setSources((prev) =>
-                        prev.map((s, i) =>
-                          i === idx ? { ...s, type: e.target.value as HolySourceType } : s
-                        )
-                      )
-                    }
-                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs"
-                  >
-                    <option value="Quran">Quran</option>
-                    <option value="Hadeeth">Hadeeth</option>
-                    <option value="Bible">Bible</option>
-                    <option value="Optional">Optional Open Source</option>
-                  </select>
-                  <input
-                    type="text"
-                    value={src.referenceTitle}
-                    onChange={(e) =>
-                      setSources((prev) =>
-                        prev.map((s, i) =>
-                          i === idx ? { ...s, referenceTitle: e.target.value } : s
-                        )
-                      )
-                    }
-                    placeholder="Reference (e.g. Surah Al-Ma'idah 5:8)"
-                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs"
-                  />
-                  <input
-                    type="url"
-                    value={src.link || ''}
-                    onChange={(e) =>
-                      setSources((prev) =>
-                        prev.map((s, i) => (i === idx ? { ...s, link: e.target.value } : s))
-                      )
-                    }
-                    placeholder="Source Link (Optional)"
-                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs"
-                  />
-                </div>
-
-                <textarea
-                  rows={2}
-                  value={src.exactText}
-                  onChange={(e) =>
-                    setSources((prev) =>
-                      prev.map((s, i) => (i === idx ? { ...s, exactText: e.target.value } : s))
-                    )
-                  }
-                  placeholder="Exact Holy Text or Quoted Source..."
-                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs"
-                />
-
-                <input
-                  type="text"
-                  value={src.description}
-                  onChange={(e) =>
-                    setSources((prev) =>
-                      prev.map((s, i) => (i === idx ? { ...s, description: e.target.value } : s))
-                    )
-                  }
-                  placeholder="Text describing this source..."
-                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs"
-                />
+                ))}
               </div>
-            ))}
+            )}
           </div>
-
-          <button
-            type="submit"
-            disabled={savingLaw}
-            className="px-5 py-2.5 rounded-lg bg-[var(--gold-primary)] text-[var(--gold-ink)] text-xs font-semibold hover:bg-[var(--gold-hover)] cursor-pointer"
-          >
-            {savingLaw ? 'Publishing Law...' : 'Publish Constitutional Rule'}
-          </button>
-        </form>
+        </div>
       )}
 
       {/* TAB 2: ADOPT / REFERENCE LAWS FROM OTHER LEADERS */}
@@ -800,204 +702,294 @@ export const LeaderDashboardPage: React.FC = () => {
 
       {/* TAB 4: TEST BUILDER */}
       {tab === 'tests' && (
-        <form
-          onSubmit={handlePublishTest}
-          className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-5"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="font-cinzel text-lg font-bold text-[var(--gold-text)]">
-                Higher Law Test Builder
-              </h3>
-              <p className="text-xs text-[var(--text-muted)]">
-                Build multi-section timed tests with per-question seconds, point scores, passing
-                percentage, and Alirada Pay pricing.
-              </p>
+        <div className="space-y-6">
+          <form
+            onSubmit={handlePublishTest}
+            className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-cinzel text-lg font-bold text-[var(--gold-text)]">
+                  {editingTestId ? 'Edit Higher Law Examination' : 'Higher Law Test Builder'}
+                </h3>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Build multi-section timed tests with per-question seconds, point scores, passing
+                  percentage, and Alirada Pay recipient routing.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {editingTestId && (
+                  <button
+                    type="button"
+                    onClick={resetTestBuilder}
+                    className="px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] text-xs text-[var(--text-muted)] cursor-pointer"
+                  >
+                    Cancel Edit
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={addTestSection}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[var(--gold-primary)] text-[var(--gold-text)] text-xs font-semibold cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Add Test Section
+                </button>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={addTestSection}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[var(--gold-primary)] text-[var(--gold-text)] text-xs font-semibold cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Add Test Section
-            </button>
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <input
-              type="text"
-              required
-              value={testTitle}
-              onChange={(e) => setTestTitle(e.target.value)}
-              placeholder="Examination / Certificate Title"
-              className="sm:col-span-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm"
-            />
-            <input
-              type="text"
-              value={testLevel}
-              onChange={(e) => setTestLevel(e.target.value)}
-              placeholder="Level or Section"
-              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm"
-            />
-            <div className="flex gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <input
-                type="number"
-                min={0}
-                value={testPrice}
-                onChange={(e) => setTestPrice(Number(e.target.value))}
-                placeholder="Price"
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm font-mono-tabular"
+                type="text"
+                required
+                value={testTitle}
+                onChange={(e) => setTestTitle(e.target.value)}
+                placeholder="Examination / Certificate Title"
+                className="sm:col-span-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm"
               />
               <input
                 type="text"
-                value={testCurrency}
-                onChange={(e) => setTestCurrency(e.target.value)}
-                className="w-20 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-2 text-sm"
+                value={testLevel}
+                onChange={(e) => setTestLevel(e.target.value)}
+                placeholder="Level or Section"
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm"
               />
+              <div className="flex gap-2">
+                <input
+                  type="number"
+                  min={0}
+                  value={testPrice}
+                  onChange={(e) => setTestPrice(Number(e.target.value))}
+                  placeholder="Price"
+                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm font-mono-tabular"
+                />
+                <input
+                  type="text"
+                  value={testCurrency}
+                  onChange={(e) => setTestCurrency(e.target.value)}
+                  className="w-20 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-2 text-sm"
+                />
+              </div>
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <input
-              type="text"
-              value={testDesc}
-              onChange={(e) => setTestDesc(e.target.value)}
-              placeholder="Examination description..."
-              className="sm:col-span-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm"
-            />
-            <div className="flex items-center gap-2">
-              <label className="text-xs text-[var(--text-secondary)] whitespace-nowrap">
-                Pass %:
-              </label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <input
-                type="number"
-                min={1}
-                max={100}
-                value={testPassPct}
-                onChange={(e) => setTestPassPct(Number(e.target.value))}
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm font-mono-tabular"
+                type="text"
+                value={testDesc}
+                onChange={(e) => setTestDesc(e.target.value)}
+                placeholder="Examination description..."
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm"
               />
+              <input
+                type="text"
+                value={testAliradaUid}
+                onChange={(e) => setTestAliradaUid(e.target.value)}
+                placeholder={`Alirada UID (${resolvedLeaderAliradaUid})`}
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm font-mono-tabular"
+              />
+              <div className="flex items-center gap-2">
+                <label className="text-xs text-[var(--text-secondary)] whitespace-nowrap">
+                  Pass %:
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={testPassPct}
+                  onChange={(e) => setTestPassPct(Number(e.target.value))}
+                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm font-mono-tabular"
+                />
+              </div>
             </div>
-          </div>
 
-          {/* Sections & Questions */}
-          <div className="space-y-4">
-            {testSections.map((sec, sIdx) => (
-              <div
-                key={sec.id}
-                className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4 space-y-4"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <input
-                    type="text"
-                    value={sec.title}
-                    onChange={(e) =>
-                      setTestSections((prev) =>
-                        prev.map((s, i) => (i === sIdx ? { ...s, title: e.target.value } : s))
-                      )
-                    }
-                    className="font-semibold text-sm rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 min-w-[240px]"
-                  />
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono-tabular text-xs text-[var(--gold-text)]">
-                      Section Timer:{' '}
-                      {sec.questions.reduce((acc, q) => acc + (q.timeSeconds || 30), 0)}s
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => addQuestionToSection(sIdx)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--gold-primary)] text-[var(--gold-ink)] text-xs font-semibold cursor-pointer"
-                    >
-                      <Plus className="w-3 h-3" />
-                      Question
-                    </button>
-                  </div>
-                </div>
-
-                {sec.questions.map((q, qIdx) => (
-                  <div
-                    key={q.id}
-                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 space-y-3"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[var(--text-muted)]">
-                        Q{qIdx + 1}
-                      </span>
-                      <div className="flex items-center gap-3 text-xs">
-                        <label className="flex items-center gap-1">
-                          <span>Sec:</span>
-                          <input
-                            type="number"
-                            min={10}
-                            value={q.timeSeconds}
-                            onChange={(e) =>
-                              updateQuestion(sIdx, qIdx, { timeSeconds: Number(e.target.value) })
-                            }
-                            className="w-16 rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-1 font-mono-tabular"
-                          />
-                        </label>
-                        <label className="flex items-center gap-1">
-                          <span>Pts:</span>
-                          <input
-                            type="number"
-                            min={1}
-                            value={q.points}
-                            onChange={(e) =>
-                              updateQuestion(sIdx, qIdx, { points: Number(e.target.value) })
-                            }
-                            className="w-16 rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-1 font-mono-tabular"
-                          />
-                        </label>
-                      </div>
-                    </div>
-
+            {/* Sections & Questions */}
+            <div className="space-y-4">
+              {testSections.map((sec, sIdx) => (
+                <div
+                  key={sec.id}
+                  className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4 space-y-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <input
                       type="text"
-                      value={q.prompt}
-                      onChange={(e) => updateQuestion(sIdx, qIdx, { prompt: e.target.value })}
-                      placeholder="Question prompt..."
-                      className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs"
+                      value={sec.title}
+                      onChange={(e) =>
+                        setTestSections((prev) =>
+                          prev.map((s, i) => (i === sIdx ? { ...s, title: e.target.value } : s))
+                        )
+                      }
+                      className="font-semibold text-sm rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 min-w-[240px]"
                     />
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono-tabular text-xs text-[var(--gold-text)]">
+                        Section Timer:{' '}
+                        {sec.questions.reduce((acc, q) => acc + (q.timeSeconds || 30), 0)}s
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => addQuestionToSection(sIdx)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--gold-primary)] text-[var(--gold-ink)] text-xs font-semibold cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" />
+                        Question
+                      </button>
+                    </div>
+                  </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {q.options.map((opt, optIdx) => (
-                        <div key={optIdx} className="flex items-center gap-2">
-                          <input
-                            type="radio"
-                            name={`correct_${q.id}`}
-                            checked={q.correctIndex === optIdx}
-                            onChange={() => updateQuestion(sIdx, qIdx, { correctIndex: optIdx })}
-                            title="Mark as correct answer"
-                          />
-                          <input
-                            type="text"
-                            value={opt}
-                            onChange={(e) => {
-                              const nextOpts = [...q.options];
-                              nextOpts[optIdx] = e.target.value;
-                              updateQuestion(sIdx, qIdx, { options: nextOpts });
-                            }}
-                            placeholder={`Option ${optIdx + 1}`}
-                            className="flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1.5 text-xs"
-                          />
+                  {sec.questions.map((q, qIdx) => (
+                    <div
+                      key={q.id}
+                      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[var(--text-muted)]">
+                          Q{qIdx + 1}
+                        </span>
+                        <div className="flex items-center gap-3 text-xs">
+                          <label className="flex items-center gap-1">
+                            <span>Sec:</span>
+                            <input
+                              type="number"
+                              min={10}
+                              value={q.timeSeconds}
+                              onChange={(e) =>
+                                updateQuestion(sIdx, qIdx, { timeSeconds: Number(e.target.value) })
+                              }
+                              className="w-16 rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-1 font-mono-tabular"
+                            />
+                          </label>
+                          <label className="flex items-center gap-1">
+                            <span>Pts:</span>
+                            <input
+                              type="number"
+                              min={1}
+                              value={q.points}
+                              onChange={(e) =>
+                                updateQuestion(sIdx, qIdx, { points: Number(e.target.value) })
+                              }
+                              className="w-16 rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-1 font-mono-tabular"
+                            />
+                          </label>
                         </div>
-                      ))}
+                      </div>
+
+                      <input
+                        type="text"
+                        value={q.prompt}
+                        onChange={(e) => updateQuestion(sIdx, qIdx, { prompt: e.target.value })}
+                        placeholder="Question prompt..."
+                        className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs"
+                      />
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {q.options.map((opt, optIdx) => (
+                          <div key={optIdx} className="flex items-center gap-2">
+                            <input
+                              type="radio"
+                              name={`correct_${q.id}`}
+                              checked={q.correctIndex === optIdx}
+                              onChange={() => updateQuestion(sIdx, qIdx, { correctIndex: optIdx })}
+                              title="Mark as correct answer"
+                            />
+                            <input
+                              type="text"
+                              value={opt}
+                              onChange={(e) => {
+                                const nextOpts = [...q.options];
+                                nextOpts[optIdx] = e.target.value;
+                                updateQuestion(sIdx, qIdx, { options: nextOpts });
+                              }}
+                              placeholder={`Option ${optIdx + 1}`}
+                              className="flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1.5 text-xs"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingTest}
+              className="px-5 py-2.5 rounded-lg bg-[var(--gold-primary)] text-[var(--gold-ink)] text-xs font-semibold hover:bg-[var(--gold-hover)] cursor-pointer"
+            >
+              {savingTest
+                ? 'Saving Examination...'
+                : editingTestId
+                ? 'Save Updated Examination'
+                : 'Publish Examination'}
+            </button>
+          </form>
+
+          {myPublishedTests.length > 0 && (
+            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
+              <h3 className="font-cinzel text-lg font-bold text-[var(--gold-text)]">
+                My Published Higher Law Examinations ({myPublishedTests.length})
+              </h3>
+              <div className="space-y-3">
+                {myPublishedTests.map((t) => (
+                  <div
+                    key={t.id}
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4 flex flex-wrap items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1">
+                      <div className="text-xs text-[var(--text-muted)]">
+                        {t.levelOrSection} · Fee:{' '}
+                        <strong className="text-[var(--gold-text)]">
+                          {t.price} {t.currency || 'USD'}
+                        </strong>{' '}
+                        · Alirada UID: <span className="font-mono-tabular">{t.aliradaUid}</span>
+                      </div>
+                      <h4 className="font-cinzel text-base font-bold text-[var(--text-primary)]">
+                        {t.title}
+                      </h4>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => startEditTest(t)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[var(--gold-primary)] text-[var(--gold-ink)] text-xs font-semibold cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        Edit
+                      </button>
+                      {confirmDeleteTestId === t.id ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTest(t.id)}
+                            className="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold cursor-pointer"
+                          >
+                            Confirm
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteTestId(null)}
+                            className="px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] text-xs cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteTestId(t.id)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-400/40 text-red-400 text-xs font-semibold cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Delete
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
               </div>
-            ))}
-          </div>
-
-          <button
-            type="submit"
-            disabled={savingTest}
-            className="px-5 py-2.5 rounded-lg bg-[var(--gold-primary)] text-[var(--gold-ink)] text-xs font-semibold hover:bg-[var(--gold-hover)] cursor-pointer"
-          >
-            {savingTest ? 'Publishing Examination...' : 'Publish Examination'}
-          </button>
-        </form>
+            </div>
+          )}
+        </div>
       )}
 
       {/* TAB 5: MODERATION & REPORTS */}
@@ -1142,44 +1134,89 @@ export const LeaderDashboardPage: React.FC = () => {
 
       {/* TAB 6: ALIRADA UID & LEADER SETTINGS */}
       {tab === 'settings' && (
-        <form
-          onSubmit={handleSaveLeaderSettings}
-          className="max-w-xl rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4"
-        >
-          <h3 className="font-cinzel text-lg font-bold text-[var(--gold-text)]">
-            Alirada UID &amp; Constitutional Office Settings
-          </h3>
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-[var(--text-secondary)]">
-              Constitutional Title
-            </label>
-            <input
-              type="text"
-              value={leaderTitle}
-              onChange={(e) => setLeaderTitle(e.target.value)}
-              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm"
-            />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-[var(--text-secondary)]">
-              Alirada Pay Recipient UID (Required for paid certification tests)
-            </label>
-            <input
-              type="text"
-              required
-              value={aliradaUid}
-              onChange={(e) => setAliradaUid(e.target.value)}
-              placeholder="e.g. ALIRADA-LEADER-9021"
-              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm font-mono-tabular"
-            />
-          </div>
-          <button
-            type="submit"
-            className="px-5 py-2.5 rounded-lg bg-[var(--gold-primary)] text-[var(--gold-ink)] text-xs font-semibold hover:bg-[var(--gold-hover)] cursor-pointer"
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <form
+            onSubmit={handleSaveLeaderSettings}
+            className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4"
           >
-            Save Leader Credentials
-          </button>
-        </form>
+            <h3 className="font-cinzel text-lg font-bold text-[var(--gold-text)]">
+              Alirada UID &amp; Constitutional Office Settings
+            </h3>
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-[var(--text-secondary)]">
+                Constitutional Title
+              </label>
+              <input
+                type="text"
+                value={leaderTitle}
+                onChange={(e) => setLeaderTitle(e.target.value)}
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-[var(--text-secondary)]">
+                Alirada Pay Recipient UID (Required for paid certification tests)
+              </label>
+              <input
+                type="text"
+                required
+                value={aliradaUid}
+                onChange={(e) => setAliradaUid(e.target.value)}
+                placeholder="e.g. ALIRADA-LEADER-9021"
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm font-mono-tabular"
+              />
+            </div>
+            <button
+              type="submit"
+              className="px-5 py-2.5 rounded-lg bg-[var(--gold-primary)] text-[var(--gold-ink)] text-xs font-semibold hover:bg-[var(--gold-hover)] cursor-pointer"
+            >
+              Save Leader Credentials
+            </button>
+          </form>
+
+          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-cinzel text-lg font-bold text-[var(--gold-text)]">
+                Alirada Pay JS SDK &amp; Payment Listener
+              </h3>
+              <button
+                type="button"
+                onClick={async () => {
+                  const snippet = `window.addEventListener('alirada:payment:success', (e) => {\n  console.log('Verified tx:', e.detail.transactionId, 'to:', '${resolvedLeaderAliradaUid}');\n});`;
+                  try {
+                    await navigator.clipboard.writeText(snippet);
+                    setCopiedSdk(true);
+                    window.setTimeout(() => setCopiedSdk(false), 2000);
+                  } catch {
+                    showToast('Copied listener configuration.');
+                  }
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[var(--border-subtle)] text-xs text-[var(--gold-text)] cursor-pointer"
+              >
+                {copiedSdk ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedSdk ? 'Copied' : 'Copy Listener'}
+              </button>
+            </div>
+            <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+              Every paid Higher Law examination automatically mounts the embedded Alirada Pay JS
+              SDK button and attaches the <code className="font-mono-tabular">alirada:payment:success</code>{' '}
+              &amp; <code className="font-mono-tabular">ALIRADA_PAYMENT_SUCCESS</code> payment
+              listener bound to your Recipient UID:{' '}
+              <strong className="font-mono-tabular text-[var(--gold-text)]">
+                {resolvedLeaderAliradaUid}
+              </strong>
+              .
+            </p>
+            <pre className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-[11px] font-mono-tabular text-[var(--text-secondary)] overflow-x-auto">
+{`window.AliradaPay?.renderButton(container, {
+  recipientUid: '${resolvedLeaderAliradaUid}',
+  amount: testPrice,
+  currency: 'USD',
+  referenceId: testId
+});`}
+            </pre>
+          </div>
+        </div>
       )}
     </div>
   );

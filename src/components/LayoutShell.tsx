@@ -15,6 +15,7 @@ import {
   Newspaper,
   Palette,
   Scale,
+  Shield,
   User as UserIcon,
   X,
 } from 'lucide-react';
@@ -28,6 +29,7 @@ interface NavItem {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   leaderOnly?: boolean;
+  adminOnly?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -39,6 +41,7 @@ const NAV_ITEMS: NavItem[] = [
   { view: 'graduates', label: 'Graduates', icon: GraduationCap },
   { view: 'advisory-chat', label: 'Advisory Chat', icon: MessageSquare, leaderOnly: true },
   { view: 'dashboard', label: 'Leader Studio', icon: LayoutDashboard, leaderOnly: true },
+  { view: 'admin', label: 'Admin Panel', icon: Shield, adminOnly: true },
   { view: 'profile', label: 'Profile & Draft', icon: UserIcon },
 ];
 
@@ -48,6 +51,7 @@ export const LayoutShell: React.FC<{ children: React.ReactNode }> = ({ children 
     setTheme,
     firebaseUser,
     currentUserPublic,
+    isPlatformAdmin,
     isElectedLeader,
     activeView,
     navigate,
@@ -65,7 +69,9 @@ export const LayoutShell: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
-  const visibleNav = NAV_ITEMS.filter((item) => !item.leaderOnly || isElectedLeader);
+  const visibleNav = NAV_ITEMS.filter(
+    (item) => (!item.leaderOnly || isElectedLeader) && (!item.adminOnly || isPlatformAdmin)
+  );
 
   const pageTitle =
     NAV_ITEMS.find((n) => n.view === activeView)?.label ||

@@ -97,12 +97,11 @@
 }
 
 /* ============================================================================
-   GOOGLE PAGE TRANSLATOR — HIDE TOP BANNER / RIBBON COMPLETELY
+   GOOGLE PAGE TRANSLATOR — HIDE TOP BANNER RIBBON WHILE KEEPING SELECT WORKING
    ============================================================================ */
 .goog-te-banner-frame,
 .goog-te-banner-frame.skiptranslate,
 iframe.goog-te-banner-frame,
-iframe.skiptranslate,
 .VIpgJd-ZVi9od-ORHb-OEVmcd,
 .VIpgJd-ZVi9od-ORHb,
 .VIpgJd-ZVi9od-aZ2wEe-wOHMyf,
@@ -119,37 +118,31 @@ body > .skiptranslate {
   font-family: 'Plus Jakarta Sans', sans-serif !important;
   font-size: 0 !important;
   color: transparent !important;
+  display: inline-flex !important;
+  align-items: center !important;
+}
+
+.goog-te-gadget > span {
+  display: none !important;
 }
 
 .goog-te-gadget .goog-te-combo {
   background-color: var(--bg-elevated) !important;
   color: var(--text-primary) !important;
-  border: 1px solid var(--border-hairline) !important;
-  border-radius: 0.5rem !important;
-  padding: 0.375rem 0.625rem !important;
+  border: none !important;
+  border-radius: 0.375rem !important;
+  padding: 0.125rem 0.25rem !important;
   font-size: 0.75rem !important;
   font-weight: 500 !important;
   outline: none !important;
   cursor: pointer !important;
-  max-width: 150px;
+  margin: 0 !important;
+  max-width: 140px;
 }
 
-.goog-te-gadget-simple {
-  background-color: var(--bg-elevated) !important;
-  border: 1px solid var(--border-hairline) !important;
-  border-radius: 0.5rem !important;
-  padding: 4px 8px !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 6px !important;
-}
-
-.goog-te-gadget-simple span,
-.goog-te-gadget-simple a {
+.goog-te-gadget .goog-te-combo option {
+  background-color: var(--bg-surface) !important;
   color: var(--text-primary) !important;
-  font-size: 0.75rem !important;
-  font-family: 'Plus Jakarta Sans', sans-serif !important;
-  text-decoration: none !important;
 }
 
 .goog-te-gadget-icon {

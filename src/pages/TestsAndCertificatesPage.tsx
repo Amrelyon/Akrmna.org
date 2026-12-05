@@ -15,7 +15,7 @@ import { AKRMNA_LOGO_URL, db, handleFirestoreError, OperationType } from '../fir
 import { makeId } from '../data/foundingSeed';
 import { useApp } from '../contexts/AppContext';
 import { AliradaPayWidget } from '../components/AliradaPayWidget';
-import { Certificate, LeaderTest } from '../types/akrmna';
+import { AliradaWidgetTriggerPayload, Certificate, LeaderTest } from '../types/akrmna';
 
 export const TestsAndCertificatesPage: React.FC = () => {
   const {
@@ -157,16 +157,34 @@ export const TestsAndCertificatesPage: React.FC = () => {
     setTestResult({ score: earned, maxScore, percentage, passed, certificate: issuedCert });
   };
 
-  const handlePaymentSuccess = async (test: LeaderTest, txId: string) => {
-    if (!firebaseUser) return;
+  const handlePaymentSuccess = async (
+    test: LeaderTest,
+    txId: string,
+    triggerPayload?: AliradaWidgetTriggerPayload
+  ) => {
+    if (!firebaseUser) {
+      throw new Error('Please sign in with Google before completing Alirada payment.');
+    }
     const payId = `${test.id}_${firebaseUser.uid}`;
+    const recipientAlirada =
+      triggerPayload?.target_uid?.trim() ||
+      test.aliradaUid?.trim() ||
+      `ALIRADA-${test.leaderId.slice(0, 8).toUpperCase()}`;
     try {
       await setDoc(doc(db, 'test_payments', payId), {
         testId: test.id,
         userId: firebaseUser.uid,
         leaderId: test.leaderId,
-        aliradaUid: test.aliradaUid,
+        aliradaUid: recipientAlirada,
         aliradaTransactionId: txId,
+        ...(triggerPayload?.client_uid ? { clientUid: String(triggerPayload.client_uid) } : {}),
+        ...(triggerPayload?.service_type
+          ? { serviceType: String(triggerPayload.service_type) }
+          : {}),
+        ...(typeof triggerPayload?.points === 'number' ? { points: triggerPayload.points } : {}),
+        ...(triggerPayload?.trigger_mode
+          ? { triggerMode: String(triggerPayload.trigger_mode) }
+          : {}),
         amount: test.price,
         status: 'paid',
         paidAt: new Date().toISOString(),
@@ -174,6 +192,7 @@ export const TestsAndCertificatesPage: React.FC = () => {
       showToast('Alirada Pay verified. Examination unlocked!');
       startTest(test);
     } catch (err) {
+      showToast('Failed to save Alirada payment record.');
       handleFirestoreError(err, OperationType.CREATE, `test_payments/${payId}`);
     }
   };
@@ -555,13 +574,17 @@ export const TestsAndCertificatesPage: React.FC = () => {
                 ) : firebaseUser ? (
                   <AliradaPayWidget
                     leaderName={test.leaderName}
-                    leaderAliradaUid={test.aliradaUid}
+                    leaderAliradaUid={
+                      test.aliradaUid?.trim() || `ALIRADA-${test.leaderId.slice(0, 8).toUpperCase()}`
+                    }
                     testId={test.id}
                     testTitle={test.title}
                     amount={test.price}
                     currency={test.currency || 'USD'}
                     buyerUid={firebaseUser.uid}
-                    onPaymentVerified={(txId) => handlePaymentSuccess(test, txId)}
+                    onPaymentVerified={(txId, triggerPayload) =>
+                      handlePaymentSuccess(test, txId, triggerPayload)
+                    }
                   />
                 ) : (
                   <p className="text-xs text-[var(--text-muted)] text-center py-2 border border-[var(--border-subtle)] rounded-lg">
