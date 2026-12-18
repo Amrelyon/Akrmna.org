@@ -124,8 +124,21 @@ export const AkrmnaPayWidget: React.FC<AkrmnaPayWidgetProps> = ({
     verifiedOnceRef.current = true;
     setProcessing(true);
     setErrorMsg('');
-    setStatusMsg('Akrmna Pay confirmation received. Unlocking examination...');
+    setStatusMsg('Akrmna Pay confirmation received. Submitting to /api/widget/pay...');
     try {
+      const restBase =
+        (akrmnaPayConfig.restApiBaseUrl || '').trim() || 'https://akrmna.com';
+      const endpoint = (akrmnaPayConfig.restVerifyEndpoint || '/api/widget/pay').trim();
+      const url = endpoint.startsWith('http')
+        ? endpoint
+        : `${restBase.replace(/\/$/, '')}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
+
+      await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(confirmation),
+      }).catch(() => {});
+
       await onPaymentVerified(confirmation);
       setRestModalOpen(false);
     } catch (err) {

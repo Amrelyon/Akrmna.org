@@ -10,7 +10,7 @@ export const DEFAULT_AKRMNA_PAY_CONFIG: AkrmnaPayConfig = {
   id: 'akrmna_pay',
   sdkScriptUrl: DEFAULT_AKRMNA_PAY_SDK_URL,
   restApiBaseUrl: DEFAULT_AKRMNA_PAY_REST_BASE,
-  restVerifyEndpoint: '/api/widget/transactions',
+  restVerifyEndpoint: '/api/widget/pay',
   defaultSenderUin: 'UIN-1',
   defaultReceiverUin: 'UIN-2',
   buttonLabel: 'Pay with Akrmna Pay',
