@@ -33,7 +33,7 @@ export async function seedFoundingConstitutionIfEmpty(founderUid: string): Promi
     },
     contactInfo: 'amrelyon@gmail.com',
     role: 'founder',
-    aliradaUid: 'ALIRADA-FOUNDER-001',
+    akrmnaUin: 'UIN-1',
     isVideoBlocked: false,
     showDraftPublicly: false,
     createdAt: now,
@@ -44,7 +44,7 @@ export async function seedFoundingConstitutionIfEmpty(founderUid: string): Promi
     uid: leaderId,
     displayName: FOUNDER_NAME,
     title: 'Founder & Senior Constitutional Leader',
-    aliradaUid: 'ALIRADA-FOUNDER-001',
+    akrmnaUin: 'UIN-1',
     isFounder: true,
     electedAt: now,
   };
@@ -258,13 +258,13 @@ export async function seedFoundingConstitutionIfEmpty(founderUid: string): Promi
     id: 'test_founder_level_1',
     leaderId,
     leaderName: FOUNDER_NAME,
-    aliradaUid: 'ALIRADA-FOUNDER-001',
+    akrmnaUin: 'UIN-1',
     title: 'Higher Law Certification — Level I: Foundations of Constitutional Justice',
     description:
       'Qualifying examination covering foundational scriptural jurisprudence (Quran, Hadeeth, Bible) and civic stewardship. Passing grants an official Akrmna Graduate Certificate required for leadership candidacy.',
     levelOrSection: 'Foundational Governance',
     price: 0,
-    currency: 'USD',
+    currency: 'Karam',
     passingPercentage: 70,
     sections: [
       {

@@ -38,6 +38,7 @@ export interface UserPublic {
   socialLinks?: SocialLinks;
   contactInfo?: string;
   role: UserRole;
+  akrmnaUin?: string;
   aliradaUid?: string;
   isVideoBlocked?: boolean;
   showDraftPublicly?: boolean;
@@ -56,6 +57,7 @@ export interface ElectedLeader {
   uid: string;
   displayName: string;
   title?: string;
+  akrmnaUin?: string;
   aliradaUid?: string;
   isFounder?: boolean;
   electedAt: string;
@@ -235,7 +237,8 @@ export interface LeaderTest {
   id: string;
   leaderId: string;
   leaderName: string;
-  aliradaUid: string;
+  akrmnaUin?: string;
+  aliradaUid?: string;
   title: string;
   description?: string;
   levelOrSection?: string;
@@ -251,8 +254,14 @@ export interface TestPayment {
   testId: string;
   userId: string;
   leaderId: string;
-  aliradaUid: string;
-  aliradaTransactionId: string;
+  senderUin?: string;
+  receiverUin?: string;
+  confirmationId?: string;
+  amountKaram?: number;
+  reference?: string;
+  paymentMethod?: string;
+  aliradaUid?: string;
+  aliradaTransactionId?: string;
   clientUid?: string;
   serviceType?: string;
   points?: number;
@@ -307,32 +316,31 @@ export interface AdminUser {
   displayName?: string;
   addedByUid: string;
   addedByEmail?: string;
+  canConfigurePayments?: boolean;
   canConfigureAlirada?: boolean;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface AliradaPlatformConfig {
-  id: 'alirada';
+export interface AkrmnaPayConfig {
+  id: 'akrmna_pay';
   sdkScriptUrl: string;
-  widgetCode: string;
-  dataGwp: string;
-  ownerUid?: string;
+  restApiBaseUrl?: string;
+  restVerifyEndpoint?: string;
+  defaultSenderUin: string;
+  defaultReceiverUin: string;
   buttonLabel?: string;
-  autoRedirect?: boolean;
-  customRedirectUrl?: string;
+  currencyLabel?: string;
   updatedByUid?: string;
   updatedByEmail?: string;
   updatedAt: string;
 }
 
-export interface AliradaWidgetTriggerPayload {
-  tx_id?: string;
-  service_type?: string;
-  client_uid?: string;
-  target_uid?: string;
-  points?: number;
-  trigger_mode?: string;
-  redirect_url?: string;
-  client_info?: Record<string, unknown> | string;
+export interface AkrmnaPayConfirmation {
+  confirmationId: string;
+  senderUin: string;
+  receiverUin: string;
+  amountKaram: number;
+  reference: string;
+  paymentMethod: 'akrmna_bank_widget' | 'akrmna_rest_api' | 'manual_confirmation';
 }

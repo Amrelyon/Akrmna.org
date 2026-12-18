@@ -68,6 +68,7 @@ export const ProfileAndDraftPage: React.FC = () => {
   const [youtube, setYoutube] = useState('');
   const [website, setWebsite] = useState('');
   const [privateEmail, setPrivateEmail] = useState('');
+  const [akrmnaUin, setAkrmnaUin] = useState('');
   const [showDraftPublicly, setShowDraftPublicly] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
 
@@ -92,6 +93,7 @@ export const ProfileAndDraftPage: React.FC = () => {
       setTwitter(profileUser.socialLinks?.twitter || '');
       setYoutube(profileUser.socialLinks?.youtube || '');
       setWebsite(profileUser.socialLinks?.website || '');
+      setAkrmnaUin(profileUser.akrmnaUin || '');
       setShowDraftPublicly(Boolean(profileUser.showDraftPublicly));
       setPrivateEmail(currentUserPrivate?.email || firebaseUser?.email || '');
     }
@@ -153,6 +155,7 @@ export const ProfileAndDraftPage: React.FC = () => {
           youtube: youtube.trim(),
           website: website.trim(),
         },
+        akrmnaUin: akrmnaUin.trim(),
         showDraftPublicly,
         updatedAt: now,
       });
@@ -388,6 +391,13 @@ export const ProfileAndDraftPage: React.FC = () => {
                 onChange={(e) => setTwitter(e.target.value)}
                 placeholder="Social / X URL"
                 className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm"
+              />
+              <input
+                type="text"
+                value={akrmnaUin}
+                onChange={(e) => setAkrmnaUin(e.target.value)}
+                placeholder="Akrmna Pay UIN (e.g. UIN-1)"
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm font-mono-tabular"
               />
             </div>
 

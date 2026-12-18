@@ -14,6 +14,7 @@
         "socialLinks": { "type": "object" },
         "contactInfo": { "type": "string", "maxLength": 200 },
         "role": { "type": "string", "enum": ["user", "candidate", "leader", "founder"] },
+        "akrmnaUin": { "type": "string", "maxLength": 128 },
         "aliradaUid": { "type": "string", "maxLength": 128 },
         "isVideoBlocked": { "type": "boolean" },
         "showDraftPublicly": { "type": "boolean" },
@@ -42,6 +43,7 @@
         "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
         "title": { "type": "string", "maxLength": 160 },
+        "akrmnaUin": { "type": "string", "maxLength": 128 },
         "aliradaUid": { "type": "string", "maxLength": 128 },
         "isFounder": { "type": "boolean" },
         "electedAt": { "type": "string", "format": "date-time" }
@@ -228,12 +230,13 @@
     },
     "LeaderTest": {
       "title": "LeaderTest",
-      "description": "Sectioned higher law assessment created by an elected leader with Alirada Pay pricing.",
+      "description": "Sectioned higher law assessment created by an elected leader with Akrmna Pay pricing in Karam.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128 },
         "leaderId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "leaderName": { "type": "string", "maxLength": 120 },
+        "akrmnaUin": { "type": "string", "maxLength": 128 },
         "aliradaUid": { "type": "string", "maxLength": 128 },
         "title": { "type": "string", "minLength": 1, "maxLength": 200 },
         "description": { "type": "string", "maxLength": 2000 },
@@ -245,16 +248,22 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "leaderId", "leaderName", "aliradaUid", "title", "price", "passingPercentage", "sections", "createdAt", "updatedAt"]
+      "required": ["id", "leaderId", "leaderName", "title", "price", "passingPercentage", "sections", "createdAt", "updatedAt"]
     },
     "TestPayment": {
       "title": "TestPayment",
-      "description": "Alirada Pay confirmation record unlocking a leader test for a candidate.",
+      "description": "Akrmna Pay confirmation record unlocking a leader test for a candidate.",
       "type": "object",
       "properties": {
         "testId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "leaderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderUin": { "type": "string", "maxLength": 128 },
+        "receiverUin": { "type": "string", "maxLength": 128 },
+        "confirmationId": { "type": "string", "maxLength": 128 },
+        "amountKaram": { "type": "number" },
+        "reference": { "type": "string", "maxLength": 300 },
+        "paymentMethod": { "type": "string", "maxLength": 80 },
         "aliradaUid": { "type": "string", "maxLength": 128 },
         "aliradaTransactionId": { "type": "string", "maxLength": 128 },
         "clientUid": { "type": "string", "maxLength": 128 },
@@ -265,7 +274,7 @@
         "status": { "type": "string", "enum": ["paid"] },
         "paidAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["testId", "userId", "leaderId", "aliradaUid", "aliradaTransactionId", "amount", "status", "paidAt"]
+      "required": ["testId", "userId", "leaderId", "amount", "status", "paidAt"]
     },
     "Certificate": {
       "title": "Certificate",
@@ -331,30 +340,31 @@
         "displayName": { "type": "string", "maxLength": 120 },
         "addedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "addedByEmail": { "type": "string", "maxLength": 254 },
+        "canConfigurePayments": { "type": "boolean" },
         "canConfigureAlirada": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "email", "addedByUid", "createdAt", "updatedAt"]
     },
-    "AliradaPlatformConfig": {
-      "title": "AliradaPlatformConfig",
-      "description": "Global Alirada C2P SDK and payment widget configuration managed by platform admins.",
+    "AkrmnaPayConfig": {
+      "title": "AkrmnaPayConfig",
+      "description": "Global Akrmna Pay JS SDK and REST integration configuration managed by platform admins.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 64 },
         "sdkScriptUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
-        "widgetCode": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "dataGwp": { "type": "string", "minLength": 1, "maxLength": 4000 },
-        "ownerUid": { "type": "string", "maxLength": 128 },
+        "restApiBaseUrl": { "type": "string", "maxLength": 500 },
+        "restVerifyEndpoint": { "type": "string", "maxLength": 500 },
+        "defaultSenderUin": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "defaultReceiverUin": { "type": "string", "minLength": 1, "maxLength": 128 },
         "buttonLabel": { "type": "string", "maxLength": 120 },
-        "autoRedirect": { "type": "boolean" },
-        "customRedirectUrl": { "type": "string", "maxLength": 500 },
+        "currencyLabel": { "type": "string", "maxLength": 20 },
         "updatedByUid": { "type": "string", "maxLength": 128 },
         "updatedByEmail": { "type": "string", "maxLength": 254 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "sdkScriptUrl", "widgetCode", "dataGwp", "updatedAt"]
+      "required": ["id", "sdkScriptUrl", "defaultSenderUin", "defaultReceiverUin", "updatedAt"]
     }
   },
   "firestore": {
@@ -412,7 +422,7 @@
     },
     "/test_payments/{paymentId}": {
       "schema": { "$ref": "#/entities/TestPayment" },
-      "description": "Alirada Pay receipts keyed by {testId}_{userId}."
+      "description": "Akrmna Pay confirmation receipts keyed by {testId}_{userId}."
     },
     "/certificates/{certificateId}": {
       "schema": { "$ref": "#/entities/Certificate" },
@@ -431,8 +441,8 @@
       "description": "Delegated admin emails added by the Founder."
     },
     "/platform_config/{configId}": {
-      "schema": { "$ref": "#/entities/AliradaPlatformConfig" },
-      "description": "Platform-wide configuration including Alirada Pay C2P SDK settings."
+      "schema": { "$ref": "#/entities/AkrmnaPayConfig" },
+      "description": "Platform-wide configuration including Akrmna Pay JS SDK & REST integration settings."
     }
   }
 }

@@ -19,6 +19,7 @@ import {
 import { deleteDoc, doc, setDoc, updateDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { makeId } from '../data/foundingSeed';
+import { buildAkrmnaPayCodeSnippet } from '../data/akrmnaPayDefaults';
 import { useApp } from '../contexts/AppContext';
 import { LawEditorPanel } from '../components/LawEditorPanel';
 import {
@@ -42,6 +43,7 @@ export const LeaderDashboardPage: React.FC = () => {
     videos,
     videoReports,
     usersPublic,
+    akrmnaPayConfig,
     initializeFoundingData,
     showToast,
   } = useApp();
@@ -69,9 +71,9 @@ export const LeaderDashboardPage: React.FC = () => {
   const [testDesc, setTestDesc] = useState('');
   const [testLevel, setTestLevel] = useState('Level I Certification');
   const [testPrice, setTestPrice] = useState(0);
-  const [testCurrency, setTestCurrency] = useState('USD');
+  const [testCurrency, setTestCurrency] = useState('Karam');
   const [testPassPct, setTestPassPct] = useState(70);
-  const [testAliradaUid, setTestAliradaUid] = useState('');
+  const [testAkrmnaUin, setTestAkrmnaUin] = useState('');
   const [confirmDeleteTestId, setConfirmDeleteTestId] = useState<string | null>(null);
   const [testSections, setTestSections] = useState<TestSection[]>([
     {
@@ -99,8 +101,12 @@ export const LeaderDashboardPage: React.FC = () => {
   const [leaderTitle, setLeaderTitle] = useState(
     myLeaderRecord?.title || 'Elected Holy Constitution Leader'
   );
-  const [aliradaUid, setAliradaUid] = useState(
-    myLeaderRecord?.aliradaUid || currentUserPublic?.aliradaUid || ''
+  const [akrmnaUin, setAkrmnaUin] = useState(
+    myLeaderRecord?.akrmnaUin ||
+      myLeaderRecord?.aliradaUid ||
+      currentUserPublic?.akrmnaUin ||
+      currentUserPublic?.aliradaUid ||
+      ''
   );
   const [copiedSdk, setCopiedSdk] = useState(false);
 
@@ -258,9 +264,9 @@ export const LeaderDashboardPage: React.FC = () => {
     setTestDesc('');
     setTestLevel('Level I Certification');
     setTestPrice(0);
-    setTestCurrency('USD');
+    setTestCurrency('Karam');
     setTestPassPct(70);
-    setTestAliradaUid('');
+    setTestAkrmnaUin('');
     setTestSections([
       {
         id: makeId('sec'),
@@ -285,9 +291,9 @@ export const LeaderDashboardPage: React.FC = () => {
     setTestDesc(test.description || '');
     setTestLevel(test.levelOrSection || 'Level I Certification');
     setTestPrice(test.price);
-    setTestCurrency(test.currency || 'USD');
+    setTestCurrency(test.currency || 'Karam');
     setTestPassPct(test.passingPercentage);
-    setTestAliradaUid(test.aliradaUid || '');
+    setTestAkrmnaUin(test.akrmnaUin || test.aliradaUid || '');
     setTestSections(test.sections);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -305,12 +311,13 @@ export const LeaderDashboardPage: React.FC = () => {
 
   const handlePublishTest = async (e: React.FormEvent) => {
     e.preventDefault();
-    const effectiveAliradaUid =
-      testAliradaUid.trim() ||
-      aliradaUid.trim() ||
-      myLeaderRecord?.aliradaUid ||
-      currentUserPublic?.aliradaUid ||
-      `ALIRADA-${firebaseUser.uid.slice(0, 8).toUpperCase()}`;
+    const effectiveAkrmnaUin =
+      testAkrmnaUin.trim() ||
+      akrmnaUin.trim() ||
+      myLeaderRecord?.akrmnaUin ||
+      currentUserPublic?.akrmnaUin ||
+      akrmnaPayConfig.defaultReceiverUin ||
+      `UIN-${firebaseUser.uid.slice(0, 8).toUpperCase()}`;
 
     if (!testTitle.trim()) return;
 
@@ -333,35 +340,35 @@ export const LeaderDashboardPage: React.FC = () => {
     try {
       if (editingTestId) {
         await updateDoc(doc(db, 'tests', editingTestId), {
-          aliradaUid: effectiveAliradaUid,
+          akrmnaUin: effectiveAkrmnaUin,
           title: testTitle.trim(),
           description: testDesc.trim(),
           levelOrSection: testLevel.trim(),
           price: Number(testPrice) || 0,
-          currency: testCurrency.trim() || 'USD',
+          currency: testCurrency.trim() || 'Karam',
           passingPercentage: Math.min(100, Math.max(1, Number(testPassPct) || 70)),
           sections: validSections,
           updatedAt: now,
         });
-        showToast('Higher Law Certification Test updated with Alirada Pay settings!');
+        showToast('Higher Law Certification Test updated with Akrmna Pay settings!');
       } else {
         const id = makeId('test');
         await setDoc(doc(db, 'tests', id), {
           id,
           leaderId: firebaseUser.uid,
           leaderName: currentUserPublic?.displayName || firebaseUser.displayName || 'Elected Leader',
-          aliradaUid: effectiveAliradaUid,
+          akrmnaUin: effectiveAkrmnaUin,
           title: testTitle.trim(),
           description: testDesc.trim(),
           levelOrSection: testLevel.trim(),
           price: Number(testPrice) || 0,
-          currency: testCurrency.trim() || 'USD',
+          currency: testCurrency.trim() || 'Karam',
           passingPercentage: Math.min(100, Math.max(1, Number(testPassPct) || 70)),
           sections: validSections,
           createdAt: now,
           updatedAt: now,
         });
-        showToast('Higher Law Certification Test published with Alirada Pay!');
+        showToast('Higher Law Certification Test published with Akrmna Pay!');
       }
       resetTestBuilder();
     } catch (err) {
@@ -382,13 +389,13 @@ export const LeaderDashboardPage: React.FC = () => {
       await updateDoc(doc(db, 'elected_leaders', firebaseUser.uid), {
         displayName: currentUserPublic?.displayName || firebaseUser.displayName || 'Leader',
         title: leaderTitle.trim(),
-        aliradaUid: aliradaUid.trim(),
+        akrmnaUin: akrmnaUin.trim(),
       });
       await updateDoc(doc(db, 'users_public', firebaseUser.uid), {
-        aliradaUid: aliradaUid.trim(),
+        akrmnaUin: akrmnaUin.trim(),
         updatedAt: now,
       });
-      showToast('Leader Alirada UID & Title updated.');
+      showToast('Leader Akrmna UIN & Title updated.');
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `elected_leaders/${firebaseUser.uid}`);
     }
@@ -401,11 +408,13 @@ export const LeaderDashboardPage: React.FC = () => {
     (t) => t.leaderId === firebaseUser.uid || isFounderAdmin
   );
   const otherLeadersLaws = laws.filter((l) => l.authorId !== firebaseUser.uid);
-  const resolvedLeaderAliradaUid =
-    aliradaUid.trim() ||
+  const resolvedLeaderAkrmnaUin =
+    akrmnaUin.trim() ||
+    myLeaderRecord?.akrmnaUin ||
     myLeaderRecord?.aliradaUid ||
-    currentUserPublic?.aliradaUid ||
-    `ALIRADA-${firebaseUser.uid.slice(0, 8).toUpperCase()}`;
+    currentUserPublic?.akrmnaUin ||
+    akrmnaPayConfig.defaultReceiverUin ||
+    `UIN-${firebaseUser.uid.slice(0, 8).toUpperCase()}`;
 
   const tabs: { id: StudioTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'law', label: 'Author Law', icon: Scale },
@@ -413,7 +422,7 @@ export const LeaderDashboardPage: React.FC = () => {
     { id: 'books', label: 'Book Texts', icon: BookOpen },
     { id: 'tests', label: 'Test Builder', icon: Award },
     { id: 'moderation', label: `Moderation (${videoReports.length})`, icon: ShieldAlert },
-    { id: 'settings', label: 'Alirada & Settings', icon: LayoutDashboard },
+    { id: 'settings', label: 'Akrmna Pay & Settings', icon: LayoutDashboard },
   ];
 
   return (
@@ -424,7 +433,7 @@ export const LeaderDashboardPage: React.FC = () => {
             Elected Leader Studio
           </h2>
           <p className="text-sm text-[var(--text-secondary)]">
-            Author constitutional rules, organize ordered Book Texts, build Alirada-powered
+            Author constitutional rules, organize ordered Book Texts, build Akrmna Pay-powered
             examinations, and moderate community videos.
           </p>
         </div>
@@ -714,7 +723,7 @@ export const LeaderDashboardPage: React.FC = () => {
                 </h3>
                 <p className="text-xs text-[var(--text-muted)]">
                   Build multi-section timed tests with per-question seconds, point scores, passing
-                  percentage, and Alirada Pay recipient routing.
+                  percentage, and Akrmna Pay receiver UIN routing in Karam.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -760,7 +769,7 @@ export const LeaderDashboardPage: React.FC = () => {
                   min={0}
                   value={testPrice}
                   onChange={(e) => setTestPrice(Number(e.target.value))}
-                  placeholder="Price"
+                  placeholder="Amount (Karam)"
                   className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm font-mono-tabular"
                 />
                 <input
@@ -782,9 +791,9 @@ export const LeaderDashboardPage: React.FC = () => {
               />
               <input
                 type="text"
-                value={testAliradaUid}
-                onChange={(e) => setTestAliradaUid(e.target.value)}
-                placeholder={`Alirada UID (${resolvedLeaderAliradaUid})`}
+                value={testAkrmnaUin}
+                onChange={(e) => setTestAkrmnaUin(e.target.value)}
+                placeholder={`Akrmna Receiver UIN (${resolvedLeaderAkrmnaUin})`}
                 className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm font-mono-tabular"
               />
               <div className="flex items-center gap-2">
@@ -939,9 +948,12 @@ export const LeaderDashboardPage: React.FC = () => {
                       <div className="text-xs text-[var(--text-muted)]">
                         {t.levelOrSection} · Fee:{' '}
                         <strong className="text-[var(--gold-text)]">
-                          {t.price} {t.currency || 'USD'}
+                          {t.price} {t.currency || 'Karam'}
                         </strong>{' '}
-                        · Alirada UID: <span className="font-mono-tabular">{t.aliradaUid}</span>
+                        · Receiver UIN:{' '}
+                        <span className="font-mono-tabular">
+                          {t.akrmnaUin || t.aliradaUid || resolvedLeaderAkrmnaUin}
+                        </span>
                       </div>
                       <h4 className="font-cinzel text-base font-bold text-[var(--text-primary)]">
                         {t.title}
@@ -1132,7 +1144,7 @@ export const LeaderDashboardPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 6: ALIRADA UID & LEADER SETTINGS */}
+      {/* TAB 6: AKRMNA PAY UIN & LEADER SETTINGS */}
       {tab === 'settings' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <form
@@ -1140,7 +1152,7 @@ export const LeaderDashboardPage: React.FC = () => {
             className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4"
           >
             <h3 className="font-cinzel text-lg font-bold text-[var(--gold-text)]">
-              Alirada UID &amp; Constitutional Office Settings
+              Akrmna UIN &amp; Constitutional Office Settings
             </h3>
             <div className="space-y-1">
               <label className="text-xs font-medium text-[var(--text-secondary)]">
@@ -1155,14 +1167,14 @@ export const LeaderDashboardPage: React.FC = () => {
             </div>
             <div className="space-y-1">
               <label className="text-xs font-medium text-[var(--text-secondary)]">
-                Alirada Pay Recipient UID (Required for paid certification tests)
+                Akrmna Pay Receiver UIN (Required for paid certification tests)
               </label>
               <input
                 type="text"
                 required
-                value={aliradaUid}
-                onChange={(e) => setAliradaUid(e.target.value)}
-                placeholder="e.g. ALIRADA-LEADER-9021"
+                value={akrmnaUin}
+                onChange={(e) => setAkrmnaUin(e.target.value)}
+                placeholder="e.g. UIN-1"
                 className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm font-mono-tabular"
               />
             </div>
@@ -1177,43 +1189,46 @@ export const LeaderDashboardPage: React.FC = () => {
           <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-cinzel text-lg font-bold text-[var(--gold-text)]">
-                Alirada Pay JS SDK &amp; Payment Listener
+                Akrmna Pay JS SDK &amp; REST Integration
               </h3>
               <button
                 type="button"
                 onClick={async () => {
-                  const snippet = `window.addEventListener('alirada:payment:success', (e) => {\n  console.log('Verified tx:', e.detail.transactionId, 'to:', '${resolvedLeaderAliradaUid}');\n});`;
+                  const snippet = buildAkrmnaPayCodeSnippet(akrmnaPayConfig, {
+                    receiverUin: resolvedLeaderAkrmnaUin,
+                    amountKaram: 12,
+                    reference: 'Leader Certification Examination',
+                  });
                   try {
                     await navigator.clipboard.writeText(snippet);
                     setCopiedSdk(true);
                     window.setTimeout(() => setCopiedSdk(false), 2000);
                   } catch {
-                    showToast('Copied listener configuration.');
+                    showToast('Copied Akrmna Pay SDK snippet.');
                   }
                 }}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[var(--border-subtle)] text-xs text-[var(--gold-text)] cursor-pointer"
               >
                 {copiedSdk ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                {copiedSdk ? 'Copied' : 'Copy Listener'}
+                {copiedSdk ? 'Copied' : 'Copy SDK'}
               </button>
             </div>
             <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-              Every paid Higher Law examination automatically mounts the embedded Alirada Pay JS
-              SDK button and attaches the <code className="font-mono-tabular">alirada:payment:success</code>{' '}
-              &amp; <code className="font-mono-tabular">ALIRADA_PAYMENT_SUCCESS</code> payment
-              listener bound to your Recipient UID:{' '}
+              Every paid Higher Law examination automatically initializes{' '}
+              <code className="font-mono-tabular">AkrmnaBankWidget</code> in{' '}
+              <strong className="text-[var(--gold-text)]">Karam</strong> and routes payments to
+              your Receiver UIN:{' '}
               <strong className="font-mono-tabular text-[var(--gold-text)]">
-                {resolvedLeaderAliradaUid}
+                {resolvedLeaderAkrmnaUin}
               </strong>
               .
             </p>
             <pre className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-[11px] font-mono-tabular text-[var(--text-secondary)] overflow-x-auto">
-{`window.AliradaPay?.renderButton(container, {
-  recipientUid: '${resolvedLeaderAliradaUid}',
-  amount: testPrice,
-  currency: 'USD',
-  referenceId: testId
-});`}
+              {buildAkrmnaPayCodeSnippet(akrmnaPayConfig, {
+                receiverUin: resolvedLeaderAkrmnaUin,
+                amountKaram: 12,
+                reference: 'Leader Certification Examination',
+              })}
             </pre>
           </div>
         </div>

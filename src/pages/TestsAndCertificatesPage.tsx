@@ -14,8 +14,8 @@ import { doc, setDoc } from 'firebase/firestore';
 import { AKRMNA_LOGO_URL, db, handleFirestoreError, OperationType } from '../firebase';
 import { makeId } from '../data/foundingSeed';
 import { useApp } from '../contexts/AppContext';
-import { AliradaPayWidget } from '../components/AliradaPayWidget';
-import { AliradaWidgetTriggerPayload, Certificate, LeaderTest } from '../types/akrmna';
+import { AkrmnaPayWidget } from '../components/AkrmnaPayWidget';
+import { AkrmnaPayConfirmation, Certificate, LeaderTest } from '../types/akrmna';
 
 export const TestsAndCertificatesPage: React.FC = () => {
   const {
@@ -28,6 +28,7 @@ export const TestsAndCertificatesPage: React.FC = () => {
     tests,
     testPayments,
     certificates,
+    akrmnaPayConfig,
     isElectedLeader,
     showToast,
   } = useApp();
@@ -159,40 +160,37 @@ export const TestsAndCertificatesPage: React.FC = () => {
 
   const handlePaymentSuccess = async (
     test: LeaderTest,
-    txId: string,
-    triggerPayload?: AliradaWidgetTriggerPayload
+    confirmation: AkrmnaPayConfirmation
   ) => {
     if (!firebaseUser) {
-      throw new Error('Please sign in with Google before completing Alirada payment.');
+      throw new Error('Please sign in with Google before completing Akrmna Pay checkout.');
     }
     const payId = `${test.id}_${firebaseUser.uid}`;
-    const recipientAlirada =
-      triggerPayload?.target_uid?.trim() ||
+    const resolvedReceiverUin =
+      confirmation.receiverUin.trim() ||
+      test.akrmnaUin?.trim() ||
       test.aliradaUid?.trim() ||
-      `ALIRADA-${test.leaderId.slice(0, 8).toUpperCase()}`;
+      akrmnaPayConfig.defaultReceiverUin ||
+      'UIN-1';
     try {
       await setDoc(doc(db, 'test_payments', payId), {
         testId: test.id,
         userId: firebaseUser.uid,
         leaderId: test.leaderId,
-        aliradaUid: recipientAlirada,
-        aliradaTransactionId: txId,
-        ...(triggerPayload?.client_uid ? { clientUid: String(triggerPayload.client_uid) } : {}),
-        ...(triggerPayload?.service_type
-          ? { serviceType: String(triggerPayload.service_type) }
-          : {}),
-        ...(typeof triggerPayload?.points === 'number' ? { points: triggerPayload.points } : {}),
-        ...(triggerPayload?.trigger_mode
-          ? { triggerMode: String(triggerPayload.trigger_mode) }
-          : {}),
+        senderUin: confirmation.senderUin || akrmnaPayConfig.defaultSenderUin || 'GUEST',
+        receiverUin: resolvedReceiverUin,
+        confirmationId: confirmation.confirmationId,
+        amountKaram: confirmation.amountKaram,
+        reference: confirmation.reference,
+        paymentMethod: confirmation.paymentMethod,
         amount: test.price,
         status: 'paid',
         paidAt: new Date().toISOString(),
       });
-      showToast('Alirada Pay verified. Examination unlocked!');
+      showToast('Akrmna Pay confirmed. Examination unlocked!');
       startTest(test);
     } catch (err) {
-      showToast('Failed to save Alirada payment record.');
+      showToast('Failed to save Akrmna Pay confirmation record.');
       handleFirestoreError(err, OperationType.CREATE, `test_payments/${payId}`);
     }
   };
@@ -476,11 +474,11 @@ export const TestsAndCertificatesPage: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="font-cinzel text-2xl font-bold text-[var(--text-primary)]">
-            Higher Law Certification Tests &amp; Alirada Pay
+            Higher Law Certification Tests &amp; Akrmna Pay
           </h2>
           <p className="text-sm text-[var(--text-secondary)] mt-1">
             Earn official Akrmna Graduate Certificates from Elected Leaders. Paid examinations route
-            directly to each Leader’s Alirada UID via the Alirada Pay SDK.
+            directly to each Leader’s Akrmna UIN in Karam via Akrmna Pay.
           </p>
         </div>
 
@@ -569,26 +567,32 @@ export const TestsAndCertificatesPage: React.FC = () => {
                     onClick={() => startTest(test)}
                     className="w-full py-2.5 rounded-lg bg-[var(--gold-primary)] text-[var(--gold-ink)] text-xs font-semibold hover:bg-[var(--gold-hover)] cursor-pointer"
                   >
-                    {test.price === 0 ? 'Start Free Examination' : 'Paid via Alirada — Start Examination'}
+                    {test.price === 0
+                      ? 'Start Free Examination'
+                      : 'Confirmed via Akrmna Pay — Start Examination'}
                   </button>
                 ) : firebaseUser ? (
-                  <AliradaPayWidget
+                  <AkrmnaPayWidget
                     leaderName={test.leaderName}
-                    leaderAliradaUid={
-                      test.aliradaUid?.trim() || `ALIRADA-${test.leaderId.slice(0, 8).toUpperCase()}`
+                    receiverUin={
+                      test.akrmnaUin?.trim() ||
+                      test.aliradaUid?.trim() ||
+                      akrmnaPayConfig.defaultReceiverUin ||
+                      'UIN-1'
                     }
                     testId={test.id}
                     testTitle={test.title}
-                    amount={test.price}
-                    currency={test.currency || 'USD'}
-                    buyerUid={firebaseUser.uid}
-                    onPaymentVerified={(txId, triggerPayload) =>
-                      handlePaymentSuccess(test, txId, triggerPayload)
+                    amountKaram={test.price}
+                    currency={test.currency || akrmnaPayConfig.currencyLabel || 'Karam'}
+                    defaultSenderUin={akrmnaPayConfig.defaultSenderUin || 'GUEST'}
+                    onPaymentVerified={(confirmation) =>
+                      handlePaymentSuccess(test, confirmation)
                     }
                   />
                 ) : (
                   <p className="text-xs text-[var(--text-muted)] text-center py-2 border border-[var(--border-subtle)] rounded-lg">
-                    Sign in with Google to pay via Alirada Pay ({test.price} {test.currency || 'USD'}) and start.
+                    Sign in with Google to pay via Akrmna Pay ({test.price}{' '}
+                    {test.currency || akrmnaPayConfig.currencyLabel || 'Karam'}) and start.
                   </p>
                 )}
               </div>

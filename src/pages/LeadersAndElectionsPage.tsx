@@ -128,9 +128,9 @@ export const LeadersAndElectionsPage: React.FC = () => {
               <p className="font-mono-tabular text-lg font-bold text-[var(--gold-text)]">{voteStats.votes}</p>
             </div>
             <div>
-              <p className="text-[var(--text-muted)]">Alirada UID</p>
+              <p className="text-[var(--text-muted)]">Akrmna UIN</p>
               <p className="font-mono-tabular text-xs font-semibold text-[var(--text-primary)] truncate">
-                {leader?.aliradaUid || 'Pending'}
+                {leader?.akrmnaUin || leader?.aliradaUid || 'Pending'}
               </p>
             </div>
           </div>

@@ -16,9 +16,14 @@ import {
 } from 'lucide-react';
 import { db, FOUNDER_EMAIL, handleFirestoreError, OperationType } from '../firebase';
 import { useApp } from '../contexts/AppContext';
-import { decodeAliradaDataGwp, DEFAULT_ALIRADA_CONFIG } from '../data/aliradaDefaults';
+import {
+  buildAkrmnaPayCodeSnippet,
+  DEFAULT_AKRMNA_PAY_CONFIG,
+  deriveRestBaseFromSdkUrl,
+  parseAkrmnaPayCodeSnippet,
+} from '../data/akrmnaPayDefaults';
 
-type AdminTab = 'alirada' | 'admins' | 'payments';
+type AdminTab = 'akrmna_pay' | 'admins' | 'payments';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -28,55 +33,72 @@ export const AdminPanelPage: React.FC = () => {
     isFounderAdmin,
     isPlatformAdmin,
     admins,
-    aliradaConfig,
+    akrmnaPayConfig,
     testPayments,
     showToast,
   } = useApp();
 
-  const [tab, setTab] = useState<AdminTab>('alirada');
+  const [tab, setTab] = useState<AdminTab>('akrmna_pay');
 
-  // Alirada config form state
-  const [sdkScriptUrl, setSdkScriptUrl] = useState(aliradaConfig.sdkScriptUrl);
-  const [widgetCode, setWidgetCode] = useState(aliradaConfig.widgetCode);
-  const [dataGwp, setDataGwp] = useState(aliradaConfig.dataGwp);
-  const [ownerUid, setOwnerUid] = useState(aliradaConfig.ownerUid || 'UID-1');
-  const [buttonLabel, setButtonLabel] = useState(
-    aliradaConfig.buttonLabel || 'Quick Pay with Alirada'
+  // Akrmna Pay config form state
+  const [sdkScriptUrl, setSdkScriptUrl] = useState(akrmnaPayConfig.sdkScriptUrl);
+  const [restApiBaseUrl, setRestApiBaseUrl] = useState(
+    akrmnaPayConfig.restApiBaseUrl || deriveRestBaseFromSdkUrl(akrmnaPayConfig.sdkScriptUrl)
   );
-  const [autoRedirect, setAutoRedirect] = useState(aliradaConfig.autoRedirect !== false);
-  const [customRedirectUrl, setCustomRedirectUrl] = useState(aliradaConfig.customRedirectUrl || '');
-  const [embedPaste, setEmbedPaste] = useState('');
+  const [restVerifyEndpoint, setRestVerifyEndpoint] = useState(
+    akrmnaPayConfig.restVerifyEndpoint || '/api/widget/transactions'
+  );
+  const [defaultSenderUin, setDefaultSenderUin] = useState(
+    akrmnaPayConfig.defaultSenderUin || 'GUEST'
+  );
+  const [defaultReceiverUin, setDefaultReceiverUin] = useState(
+    akrmnaPayConfig.defaultReceiverUin || 'UIN-1'
+  );
+  const [buttonLabel, setButtonLabel] = useState(
+    akrmnaPayConfig.buttonLabel || 'Pay with Akrmna Pay'
+  );
+  const [currencyLabel, setCurrencyLabel] = useState(
+    akrmnaPayConfig.currencyLabel || 'Karam'
+  );
+  const [sdkCodeField, setSdkCodeField] = useState(() =>
+    buildAkrmnaPayCodeSnippet(akrmnaPayConfig)
+  );
   const [savingConfig, setSavingConfig] = useState(false);
   const [copiedSnippet, setCopiedSnippet] = useState(false);
 
   // Admin email management state
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminName, setNewAdminName] = useState('');
-  const [newCanConfigureAlirada, setNewCanConfigureAlirada] = useState(true);
+  const [newCanConfigurePayments, setNewCanConfigurePayments] = useState(true);
   const [savingAdmin, setSavingAdmin] = useState(false);
   const [confirmRevokeEmail, setConfirmRevokeEmail] = useState<string | null>(null);
 
   useEffect(() => {
-    setSdkScriptUrl(aliradaConfig.sdkScriptUrl);
-    setWidgetCode(aliradaConfig.widgetCode);
-    setDataGwp(aliradaConfig.dataGwp);
-    setOwnerUid(aliradaConfig.ownerUid || 'UID-1');
-    setButtonLabel(aliradaConfig.buttonLabel || 'Quick Pay with Alirada');
-    setAutoRedirect(aliradaConfig.autoRedirect !== false);
-    setCustomRedirectUrl(aliradaConfig.customRedirectUrl || '');
-  }, [aliradaConfig]);
-
-  const decodedToken = useMemo(() => decodeAliradaDataGwp(dataGwp), [dataGwp]);
+    setSdkScriptUrl(akrmnaPayConfig.sdkScriptUrl);
+    setRestApiBaseUrl(
+      akrmnaPayConfig.restApiBaseUrl || deriveRestBaseFromSdkUrl(akrmnaPayConfig.sdkScriptUrl)
+    );
+    setRestVerifyEndpoint(akrmnaPayConfig.restVerifyEndpoint || '/api/widget/transactions');
+    setDefaultSenderUin(akrmnaPayConfig.defaultSenderUin || 'GUEST');
+    setDefaultReceiverUin(akrmnaPayConfig.defaultReceiverUin || 'UIN-1');
+    setButtonLabel(akrmnaPayConfig.buttonLabel || 'Pay with Akrmna Pay');
+    setCurrencyLabel(akrmnaPayConfig.currencyLabel || 'Karam');
+    setSdkCodeField(buildAkrmnaPayCodeSnippet(akrmnaPayConfig));
+  }, [akrmnaPayConfig]);
 
   const sortedPayments = useMemo(
     () => testPayments.slice().sort((a, b) => b.paidAt.localeCompare(a.paidAt)),
     [testPayments]
   );
 
-  const activeSnippet = useMemo(
+  const generatedLiveSnippet = useMemo(
     () =>
-      `<script src="${sdkScriptUrl.trim()}"></script>\n<button\n  type="button"\n  data-alirada-widget="${widgetCode.trim()}"\n  data-gwp="${dataGwp.trim()}"\n>${buttonLabel.trim() || 'Quick Pay with Alirada'}</button>`,
-    [sdkScriptUrl, widgetCode, dataGwp, buttonLabel]
+      buildAkrmnaPayCodeSnippet({
+        sdkScriptUrl,
+        defaultSenderUin,
+        defaultReceiverUin,
+      }),
+    [sdkScriptUrl, defaultSenderUin, defaultReceiverUin]
   );
 
   if (!firebaseUser || !isPlatformAdmin) {
@@ -93,85 +115,68 @@ export const AdminPanelPage: React.FC = () => {
     );
   }
 
-  const handleExtractFromEmbed = () => {
-    const raw = embedPaste.trim();
+  const handleApplyCodeField = () => {
+    const raw = sdkCodeField.trim();
     if (!raw) {
-      showToast('Paste your Alirada HTML button/script snippet first.');
+      showToast('Enter Akrmna Pay JS SDK code first.');
       return;
     }
-
-    const srcMatch = raw.match(/src=["']([^"']*c2p-sdk\.js[^"']*|https?:\/\/[^"']+\.js[^"']*)["']/i);
-    const widgetMatch =
-      raw.match(/data-alirada-widget=["']([^"']+)["']/i) ||
-      raw.match(/widgetCode:\s*["']([^"']+)["']/i);
-    const gwpMatch =
-      raw.match(/data-gwp=["']([^"']+)["']/i) || raw.match(/previewToken:\s*["']([^"']+)["']/i);
-    const labelMatch = raw.match(/<button[^>]*>([\s\S]*?)<\/button>/i);
-
-    if (srcMatch?.[1]) setSdkScriptUrl(srcMatch[1].trim());
-    if (widgetMatch?.[1]) setWidgetCode(widgetMatch[1].trim());
-    if (gwpMatch?.[1]) {
-      const token = gwpMatch[1].trim();
-      setDataGwp(token);
-      const parsed = decodeAliradaDataGwp(token);
-      if (parsed && typeof parsed.owner_uid === 'string') {
-        setOwnerUid(parsed.owner_uid);
-      }
-      if (parsed && typeof parsed.widget_code === 'string' && !widgetMatch?.[1]) {
-        setWidgetCode(parsed.widget_code);
-      }
+    const parsed = parseAkrmnaPayCodeSnippet(raw);
+    if (!parsed.sdkScriptUrl && !parsed.defaultSenderUin && !parsed.defaultReceiverUin) {
+      showToast('Could not detect SDK script src, senderUin, or receiverUin in code field.');
+      return;
     }
-    if (labelMatch?.[1]) {
-      const cleanedLabel = labelMatch[1].replace(/<[^>]+>/g, '').trim();
-      if (cleanedLabel) setButtonLabel(cleanedLabel);
-    }
-
-    showToast('Extracted Alirada widget parameters into the configuration form.');
+    if (parsed.sdkScriptUrl) setSdkScriptUrl(parsed.sdkScriptUrl);
+    if (parsed.restApiBaseUrl) setRestApiBaseUrl(parsed.restApiBaseUrl);
+    if (parsed.defaultSenderUin) setDefaultSenderUin(parsed.defaultSenderUin);
+    if (parsed.defaultReceiverUin) setDefaultReceiverUin(parsed.defaultReceiverUin);
+    showToast('Extracted JS SDK & REST settings from Code Field. Click Save to publish.');
   };
 
-  const handleSaveAliradaConfig = async (e: React.FormEvent) => {
+  const handleSaveAkrmnaPayConfig = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!sdkScriptUrl.trim() || !widgetCode.trim() || !dataGwp.trim()) {
-      showToast('SDK script URL, widget code, and data-gwp token are required.');
+    if (!sdkScriptUrl.trim() || !defaultSenderUin.trim() || !defaultReceiverUin.trim()) {
+      showToast('SDK Script URL, Default Sender UIN, and Default Receiver UIN are required.');
       return;
     }
     setSavingConfig(true);
     try {
       await setDoc(
-        doc(db, 'platform_config', 'alirada'),
+        doc(db, 'platform_config', 'akrmna_pay'),
         {
-          id: 'alirada',
+          id: 'akrmna_pay',
           sdkScriptUrl: sdkScriptUrl.trim(),
-          widgetCode: widgetCode.trim(),
-          dataGwp: dataGwp.trim(),
-          ownerUid: ownerUid.trim() || 'UID-1',
-          buttonLabel: buttonLabel.trim() || 'Quick Pay with Alirada',
-          autoRedirect,
-          customRedirectUrl: customRedirectUrl.trim(),
+          restApiBaseUrl: restApiBaseUrl.trim() || deriveRestBaseFromSdkUrl(sdkScriptUrl),
+          restVerifyEndpoint: restVerifyEndpoint.trim() || '/api/widget/transactions',
+          defaultSenderUin: defaultSenderUin.trim(),
+          defaultReceiverUin: defaultReceiverUin.trim(),
+          buttonLabel: buttonLabel.trim() || 'Pay with Akrmna Pay',
+          currencyLabel: currencyLabel.trim() || 'Karam',
           updatedByUid: firebaseUser.uid,
           updatedByEmail: (firebaseUser.email || '').toLowerCase(),
           updatedAt: new Date().toISOString(),
         },
         { merge: true }
       );
-      showToast('Alirada Payment configuration saved and activated platform-wide.');
+      showToast('Akrmna Pay JS SDK & REST configuration saved platform-wide.');
     } catch (err) {
-      showToast('Permission error or invalid Alirada configuration.');
-      handleFirestoreError(err, OperationType.WRITE, 'platform_config/alirada');
+      showToast('Permission error or invalid Akrmna Pay configuration.');
+      handleFirestoreError(err, OperationType.WRITE, 'platform_config/akrmna_pay');
     } finally {
       setSavingConfig(false);
     }
   };
 
   const handleResetDefaults = () => {
-    setSdkScriptUrl(DEFAULT_ALIRADA_CONFIG.sdkScriptUrl);
-    setWidgetCode(DEFAULT_ALIRADA_CONFIG.widgetCode);
-    setDataGwp(DEFAULT_ALIRADA_CONFIG.dataGwp);
-    setOwnerUid(DEFAULT_ALIRADA_CONFIG.ownerUid || 'UID-1');
-    setButtonLabel(DEFAULT_ALIRADA_CONFIG.buttonLabel || 'Quick Pay with Alirada');
-    setAutoRedirect(true);
-    setCustomRedirectUrl('');
-    showToast('Loaded default GPW-XD49-5377 values. Click Save to apply.');
+    setSdkScriptUrl(DEFAULT_AKRMNA_PAY_CONFIG.sdkScriptUrl);
+    setRestApiBaseUrl(DEFAULT_AKRMNA_PAY_CONFIG.restApiBaseUrl || '');
+    setRestVerifyEndpoint(DEFAULT_AKRMNA_PAY_CONFIG.restVerifyEndpoint || '/api/widget/transactions');
+    setDefaultSenderUin(DEFAULT_AKRMNA_PAY_CONFIG.defaultSenderUin);
+    setDefaultReceiverUin(DEFAULT_AKRMNA_PAY_CONFIG.defaultReceiverUin);
+    setButtonLabel(DEFAULT_AKRMNA_PAY_CONFIG.buttonLabel || 'Pay with Akrmna Pay');
+    setCurrencyLabel(DEFAULT_AKRMNA_PAY_CONFIG.currencyLabel || 'Karam');
+    setSdkCodeField(buildAkrmnaPayCodeSnippet(DEFAULT_AKRMNA_PAY_CONFIG));
+    showToast('Loaded default Akrmna Pay JS SDK settings. Click Save to apply.');
   };
 
   const handleAddAdmin = async (e: React.FormEvent) => {
@@ -199,13 +204,13 @@ export const AdminPanelPage: React.FC = () => {
         displayName: newAdminName.trim() || emailLower.split('@')[0],
         addedByUid: firebaseUser.uid,
         addedByEmail: (firebaseUser.email || FOUNDER_EMAIL).toLowerCase(),
-        canConfigureAlirada: newCanConfigureAlirada,
+        canConfigurePayments: newCanConfigurePayments,
         createdAt: now,
         updatedAt: now,
       });
       setNewAdminEmail('');
       setNewAdminName('');
-      setNewCanConfigureAlirada(true);
+      setNewCanConfigurePayments(true);
       showToast(`Admin access granted to ${emailLower}.`);
     } catch (err) {
       showToast('Unable to save admin email.');
@@ -229,7 +234,7 @@ export const AdminPanelPage: React.FC = () => {
 
   const handleCopySnippet = async () => {
     try {
-      await navigator.clipboard.writeText(activeSnippet);
+      await navigator.clipboard.writeText(generatedLiveSnippet);
       setCopiedSnippet(true);
       window.setTimeout(() => setCopiedSnippet(false), 2000);
     } catch {
@@ -248,25 +253,25 @@ export const AdminPanelPage: React.FC = () => {
             <span className="lowercase font-mono-tabular">{firebaseUser.email}</span>
           </p>
           <h2 className="font-cinzel text-2xl sm:text-3xl font-bold text-[var(--text-primary)]">
-            Platform Administration &amp; Alirada Pay
+            Platform Administration &amp; Akrmna Pay
           </h2>
           <p className="text-sm text-[var(--text-secondary)]">
-            Configure the live Alirada C2P payment SDK, inspect trigger listener payloads, and manage administrator access by email.
+            Adjust the Akrmna Pay JS SDK &amp; REST integration code field, configure Karam fee parameters, and manage administrator access by email.
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => setTab('alirada')}
+            onClick={() => setTab('akrmna_pay')}
             className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
-              tab === 'alirada'
+              tab === 'akrmna_pay'
                 ? 'bg-[var(--gold-primary)] text-[var(--gold-ink)]'
                 : 'border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             <CreditCard className="w-3.5 h-3.5" />
-            Alirada Payment
+            Akrmna Pay
           </button>
           <button
             type="button"
@@ -295,16 +300,16 @@ export const AdminPanelPage: React.FC = () => {
         </div>
       </div>
 
-      {/* TAB 1: ALIRADA PAYMENT CONFIGURATION */}
-      {tab === 'alirada' && (
+      {/* TAB 1: AKRMNA PAY CONFIGURATION */}
+      {tab === 'akrmna_pay' && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
           <form
-            onSubmit={handleSaveAliradaConfig}
+            onSubmit={handleSaveAkrmnaPayConfig}
             className="xl:col-span-7 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border-subtle)]">
               <h3 className="font-cinzel text-lg font-bold text-[var(--gold-text)]">
-                Alirada C2P Widget Settings
+                Akrmna Pay JS SDK &amp; REST Settings
               </h3>
               <button
                 type="button"
@@ -312,36 +317,44 @@ export const AdminPanelPage: React.FC = () => {
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] hover:text-[var(--gold-text)] cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                Load GPW-XD49-5377 Defaults
+                Reset Akrmna Pay Defaults
               </button>
             </div>
 
-            {/* Quick HTML Embed Parser */}
-            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4 space-y-2">
-              <label className="block text-xs font-semibold text-[var(--gold-text)]">
-                Paste Alirada Embed Code to Auto-Extract Fields (Optional)
-              </label>
+            {/* Editable JS SDK & REST Code Field */}
+            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-[var(--gold-text)]">
+                  Adjustable Akrmna Pay Code Field (JS SDK &amp; REST Integration)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setSdkCodeField(generatedLiveSnippet)}
+                  className="text-[11px] text-[var(--text-muted)] hover:text-[var(--gold-text)] cursor-pointer"
+                >
+                  Sync From Fields Below
+                </button>
+              </div>
               <textarea
-                rows={3}
-                value={embedPaste}
-                onChange={(e) => setEmbedPaste(e.target.value)}
-                placeholder='<script src="https://alirada.com/c2p-sdk.js"></script><button data-alirada-widget="GPW-..." data-gwp="...">Quick Pay with Alirada</button>'
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-mono-tabular"
+                rows={8}
+                value={sdkCodeField}
+                onChange={(e) => setSdkCodeField(e.target.value)}
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-mono-tabular leading-relaxed"
               />
               <button
                 type="button"
-                onClick={handleExtractFromEmbed}
+                onClick={handleApplyCodeField}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] text-xs font-semibold text-[var(--gold-text)] hover:border-[var(--gold-primary)] cursor-pointer"
               >
                 <Code2 className="w-3.5 h-3.5" />
-                Auto-Extract Parameters
+                Apply Code Field Parameters
               </button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1">
+              <div className="sm:col-span-2 space-y-1">
                 <label className="text-xs font-medium text-[var(--text-secondary)]">
-                  SDK Script URL
+                  JS SDK Script URL (`&lt;script src=&quot;...&quot;&gt;`)
                 </label>
                 <input
                   type="url"
@@ -354,25 +367,53 @@ export const AdminPanelPage: React.FC = () => {
 
               <div className="space-y-1">
                 <label className="text-xs font-medium text-[var(--text-secondary)]">
-                  Widget Code (`data-alirada-widget`)
+                  REST API Base URL
                 </label>
                 <input
-                  type="text"
-                  required
-                  value={widgetCode}
-                  onChange={(e) => setWidgetCode(e.target.value)}
+                  type="url"
+                  value={restApiBaseUrl}
+                  onChange={(e) => setRestApiBaseUrl(e.target.value)}
                   className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs font-mono-tabular"
                 />
               </div>
 
               <div className="space-y-1">
                 <label className="text-xs font-medium text-[var(--text-secondary)]">
-                  Owner Alirada UID (`owner_uid`)
+                  REST Transaction Verify Endpoint
                 </label>
                 <input
                   type="text"
-                  value={ownerUid}
-                  onChange={(e) => setOwnerUid(e.target.value)}
+                  value={restVerifyEndpoint}
+                  onChange={(e) => setRestVerifyEndpoint(e.target.value)}
+                  placeholder="/api/widget/transactions"
+                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs font-mono-tabular"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-[var(--text-secondary)]">
+                  Default `senderUin`
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={defaultSenderUin}
+                  onChange={(e) => setDefaultSenderUin(e.target.value)}
+                  placeholder="GUEST"
+                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs font-mono-tabular"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-[var(--text-secondary)]">
+                  Default `receiverUin`
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={defaultReceiverUin}
+                  onChange={(e) => setDefaultReceiverUin(e.target.value)}
+                  placeholder="UIN-1"
                   className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs font-mono-tabular"
                 />
               </div>
@@ -388,49 +429,25 @@ export const AdminPanelPage: React.FC = () => {
                   className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs"
                 />
               </div>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-[var(--text-secondary)]">
-                Alirada GWP Token (`data-gwp` / `previewToken`)
-              </label>
-              <textarea
-                rows={4}
-                required
-                value={dataGwp}
-                onChange={(e) => setDataGwp(e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs font-mono-tabular break-all"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
-              <label className="flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={autoRedirect}
-                  onChange={(e) => setAutoRedirect(e.target.checked)}
-                />
-                Enable `autoRedirect` after verified trigger
-              </label>
 
               <div className="space-y-1">
                 <label className="text-xs font-medium text-[var(--text-secondary)]">
-                  Custom Redirect Override URL (Optional)
+                  Currency Label
                 </label>
                 <input
-                  type="url"
-                  value={customRedirectUrl}
-                  onChange={(e) => setCustomRedirectUrl(e.target.value)}
-                  placeholder="Leave blank to keep user in Akrmna Test"
-                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs font-mono-tabular"
+                  type="text"
+                  value={currencyLabel}
+                  onChange={(e) => setCurrencyLabel(e.target.value)}
+                  placeholder="Karam"
+                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs"
                 />
               </div>
             </div>
 
             <div className="flex items-center justify-between gap-3 pt-2 border-t border-[var(--border-subtle)]">
               <p className="text-[11px] text-[var(--text-muted)]">
-                Last updated: {new Date(aliradaConfig.updatedAt).toLocaleString()}
-                {aliradaConfig.updatedByEmail ? ` by ${aliradaConfig.updatedByEmail}` : ''}
+                Last updated: {new Date(akrmnaPayConfig.updatedAt).toLocaleString()}
+                {akrmnaPayConfig.updatedByEmail ? ` by ${akrmnaPayConfig.updatedByEmail}` : ''}
               </p>
               <button
                 type="submit"
@@ -438,51 +455,62 @@ export const AdminPanelPage: React.FC = () => {
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[var(--gold-primary)] text-[var(--gold-ink)] text-xs font-semibold hover:bg-[var(--gold-hover)] disabled:opacity-50 cursor-pointer"
               >
                 <Save className="w-4 h-4" />
-                {savingConfig ? 'Saving...' : 'Save Alirada Config'}
+                {savingConfig ? 'Saving...' : 'Save Akrmna Pay Config'}
               </button>
             </div>
           </form>
 
-          {/* Live Decoded Payload & Listener Reference */}
+          {/* Live Integration Preview */}
           <div className="xl:col-span-5 space-y-5">
-            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-3">
-              <h3 className="font-cinzel text-base font-bold text-[var(--gold-text)]">
-                Decoded `data-gwp` Payload
-              </h3>
-              {decodedToken ? (
-                <pre className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 text-[11px] font-mono-tabular text-[var(--text-secondary)] overflow-x-auto max-h-64 akrmna-scroll">
-                  {JSON.stringify(decodedToken, null, 2)}
-                </pre>
-              ) : (
-                <p className="text-xs text-red-400">
-                  Unable to decode Base64 JSON from the current `data-gwp` token.
-                </p>
-              )}
-            </div>
-
             <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-cinzel text-base font-bold text-[var(--gold-text)]">
-                  Active SDK &amp; Trigger Listener
+                  Active JS SDK Integration
                 </h3>
                 <button
                   type="button"
                   onClick={handleCopySnippet}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[var(--border-subtle)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--gold-text)] cursor-pointer"
                 >
-                  {copiedSnippet ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                  {copiedSnippet ? 'Copied' : 'Copy HTML'}
+                  {copiedSnippet ? (
+                    <Check className="w-3 h-3 text-emerald-400" />
+                  ) : (
+                    <Copy className="w-3 h-3" />
+                  )}
+                  {copiedSnippet ? 'Copied' : 'Copy Code'}
                 </button>
               </div>
               <pre className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 text-[11px] font-mono-tabular text-[var(--text-secondary)] overflow-x-auto akrmna-scroll">
-                {activeSnippet}
+                {generatedLiveSnippet}
               </pre>
               <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-                Akrmna automatically mounts <code className="font-mono-tabular text-[var(--gold-text)]">window.addEventListener(&apos;message&apos;, ...)</code> for{' '}
-                <code className="font-mono-tabular text-[var(--gold-text)]">ALIRADA_WIDGET_TRIGGER</code> inside certification checkouts, recording{' '}
-                <code className="font-mono-tabular">tx_id</code>, <code className="font-mono-tabular">client_uid</code>,{' '}
-                <code className="font-mono-tabular">target_uid</code>, <code className="font-mono-tabular">service_type</code>, and{' '}
-                <code className="font-mono-tabular">points</code>.
+                Paid certification tests automatically instantiate{' '}
+                <code className="font-mono-tabular text-[var(--gold-text)]">
+                  new AkrmnaBankWidget(&#123; senderUin, onConfirmed &#125;)
+                </code>{' '}
+                and invoke{' '}
+                <code className="font-mono-tabular text-[var(--gold-text)]">
+                  akPay.pay(&#123; receiverUin, amountKaram, reference &#125;)
+                </code>
+                .
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-2.5 text-xs">
+              <h3 className="font-cinzel text-base font-bold text-[var(--gold-text)]">
+                REST Verification Endpoint
+              </h3>
+              <p className="font-mono-tabular text-[var(--text-secondary)] break-all rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3">
+                GET {restApiBaseUrl.replace(/\/$/, '')}
+                {restVerifyEndpoint.startsWith('/') ? '' : '/'}
+                {restVerifyEndpoint.replace(/\/$/, '')}/&#123;confirmationId&#125;
+              </p>
+              <p className="text-[var(--text-muted)] leading-relaxed">
+                Records confirmed transactions in Firestore with <code className="font-mono-tabular">confirmationId</code>,{' '}
+                <code className="font-mono-tabular">senderUin</code>,{' '}
+                <code className="font-mono-tabular">receiverUin</code>,{' '}
+                <code className="font-mono-tabular">amountKaram</code>, and{' '}
+                <code className="font-mono-tabular">reference</code>.
               </p>
             </div>
           </div>
@@ -532,10 +560,10 @@ export const AdminPanelPage: React.FC = () => {
                 <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={newCanConfigureAlirada}
-                    onChange={(e) => setNewCanConfigureAlirada(e.target.checked)}
+                    checked={newCanConfigurePayments}
+                    onChange={(e) => setNewCanConfigurePayments(e.target.checked)}
                   />
-                  Allow configuring Alirada Payment settings
+                  Allow configuring Akrmna Pay SDK &amp; REST settings
                 </label>
 
                 <button
@@ -590,8 +618,8 @@ export const AdminPanelPage: React.FC = () => {
                       <p className="text-xs font-mono-tabular text-[var(--text-secondary)] truncate">
                         {adm.email}
                         <span aria-hidden="true"> · </span>
-                        {adm.canConfigureAlirada !== false
-                          ? 'Alirada Config Enabled'
+                        {(adm.canConfigurePayments ?? adm.canConfigureAlirada) !== false
+                          ? 'Akrmna Pay Config Enabled'
                           : 'Read-Only Console'}
                       </p>
                       <p className="text-[11px] text-[var(--text-muted)]">
@@ -638,12 +666,12 @@ export const AdminPanelPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 3: ALIRADA PAYMENT TRANSACTIONS */}
+      {/* TAB 3: AKRMNA PAY TRANSACTIONS */}
       {tab === 'payments' && (
         <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="font-cinzel text-lg font-bold text-[var(--text-primary)]">
-              Verified Alirada Transactions
+              Verified Akrmna Pay Transactions
             </h3>
             <span className="text-xs text-[var(--text-muted)] tabular-nums">
               {sortedPayments.length} records
@@ -652,19 +680,19 @@ export const AdminPanelPage: React.FC = () => {
 
           {sortedPayments.length === 0 ? (
             <p className="text-sm text-[var(--text-muted)] py-8 text-center">
-              No Alirada certification transactions recorded yet.
+              No Akrmna Pay certification transactions recorded yet.
             </p>
           ) : (
             <div className="overflow-x-auto akrmna-scroll">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
-                    <th className="py-2.5 pr-4 font-semibold">Transaction ID</th>
-                    <th className="py-2.5 pr-4 font-semibold">Client UID</th>
-                    <th className="py-2.5 pr-4 font-semibold">Target UID</th>
-                    <th className="py-2.5 pr-4 font-semibold">Service</th>
-                    <th className="py-2.5 pr-4 font-semibold">Points / Fee</th>
-                    <th className="py-2.5 pr-4 font-semibold">Trigger</th>
+                    <th className="py-2.5 pr-4 font-semibold">Confirmation ID</th>
+                    <th className="py-2.5 pr-4 font-semibold">Sender UIN</th>
+                    <th className="py-2.5 pr-4 font-semibold">Receiver UIN</th>
+                    <th className="py-2.5 pr-4 font-semibold">Amount (Karam)</th>
+                    <th className="py-2.5 pr-4 font-semibold">Reference</th>
+                    <th className="py-2.5 pr-4 font-semibold">Method</th>
                     <th className="py-2.5 font-semibold">Paid At</th>
                   </tr>
                 </thead>
@@ -672,18 +700,23 @@ export const AdminPanelPage: React.FC = () => {
                   {sortedPayments.map((p) => (
                     <tr key={`${p.testId}_${p.userId}`} className="text-[var(--text-secondary)]">
                       <td className="py-3 pr-4 font-mono-tabular text-[var(--gold-text)] font-medium">
-                        {p.aliradaTransactionId}
+                        {p.confirmationId || p.aliradaTransactionId || 'CONFIRMED'}
                       </td>
                       <td className="py-3 pr-4 font-mono-tabular">
-                        {p.clientUid || p.userId.slice(0, 10)}
+                        {p.senderUin || p.clientUid || p.userId.slice(0, 10)}
                       </td>
-                      <td className="py-3 pr-4 font-mono-tabular">{p.aliradaUid}</td>
-                      <td className="py-3 pr-4">{p.serviceType || 'p2p_transfer'}</td>
                       <td className="py-3 pr-4 font-mono-tabular">
-                        {typeof p.points === 'number' ? `${p.points} pts · ` : ''}
-                        {p.amount}
+                        {p.receiverUin || p.aliradaUid || 'UIN-1'}
                       </td>
-                      <td className="py-3 pr-4">{p.triggerMode || 'verified'}</td>
+                      <td className="py-3 pr-4 font-mono-tabular">
+                        {p.amountKaram ?? p.amount} Karam
+                      </td>
+                      <td className="py-3 pr-4 max-w-[200px] truncate">
+                        {p.reference || p.serviceType || p.testId}
+                      </td>
+                      <td className="py-3 pr-4">
+                        {p.paymentMethod || p.triggerMode || 'akrmna_bank_widget'}
+                      </td>
                       <td className="py-3 font-mono-tabular">
                         {new Date(p.paidAt).toLocaleString()}
                       </td>

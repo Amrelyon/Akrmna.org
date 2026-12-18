@@ -76,7 +76,7 @@ service cloud.firestore {
       return data.keys().hasAll(['uid', 'displayName', 'role', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
           'uid', 'displayName', 'bio', 'photoURL', 'country', 'city',
-          'socialLinks', 'contactInfo', 'role', 'aliradaUid',
+          'socialLinks', 'contactInfo', 'role', 'akrmnaUin', 'aliradaUid',
           'isVideoBlocked', 'showDraftPublicly', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.uid)
@@ -86,6 +86,7 @@ service cloud.firestore {
         && (!('country' in data) || isValidOptionalString(data.country, 100))
         && (!('city' in data) || isValidOptionalString(data.city, 100))
         && (!('contactInfo' in data) || isValidOptionalString(data.contactInfo, 200))
+        && (!('akrmnaUin' in data) || isValidOptionalString(data.akrmnaUin, 128))
         && (!('aliradaUid' in data) || isValidOptionalString(data.aliradaUid, 128))
         && (!('isVideoBlocked' in data) || data.isVideoBlocked is bool)
         && (!('showDraftPublicly' in data) || data.showDraftPublicly is bool)
@@ -106,10 +107,11 @@ service cloud.firestore {
 
     function isValidElectedLeader(data) {
       return data.keys().hasAll(['uid', 'displayName', 'electedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'title', 'aliradaUid', 'isFounder', 'electedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'title', 'akrmnaUin', 'aliradaUid', 'isFounder', 'electedAt'])
         && isValidId(data.uid)
         && isValidRequiredString(data.displayName, 120)
         && (!('title' in data) || isValidOptionalString(data.title, 160))
+        && (!('akrmnaUin' in data) || isValidOptionalString(data.akrmnaUin, 128))
         && (!('aliradaUid' in data) || isValidOptionalString(data.aliradaUid, 128))
         && (!('isFounder' in data) || data.isFounder is bool)
         && data.electedAt is string && data.electedAt.size() <= 40;
@@ -322,19 +324,21 @@ service cloud.firestore {
 
     function isValidLeaderTest(data) {
       return data.keys().hasAll([
-          'id', 'leaderId', 'leaderName', 'aliradaUid',
+          'id', 'leaderId', 'leaderName',
           'title', 'price', 'passingPercentage', 'sections',
           'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'id', 'leaderId', 'leaderName', 'aliradaUid',
+          'id', 'leaderId', 'leaderName', 'akrmnaUin', 'aliradaUid',
           'title', 'description', 'levelOrSection', 'price', 'currency',
           'passingPercentage', 'sections', 'createdAt', 'updatedAt'
         ])
+        && ('akrmnaUin' in data || 'aliradaUid' in data)
         && isValidId(data.id)
         && isValidId(data.leaderId)
         && isValidRequiredString(data.leaderName, 120)
-        && isValidRequiredString(data.aliradaUid, 128)
+        && (!('akrmnaUin' in data) || isValidRequiredString(data.akrmnaUin, 128))
+        && (!('aliradaUid' in data) || isValidRequiredString(data.aliradaUid, 128))
         && isValidRequiredString(data.title, 200)
         && (!('description' in data) || isValidOptionalString(data.description, 2000))
         && (!('levelOrSection' in data) || isValidOptionalString(data.levelOrSection, 120))
@@ -349,19 +353,27 @@ service cloud.firestore {
 
     function isValidTestPayment(data) {
       return data.keys().hasAll([
-          'testId', 'userId', 'leaderId', 'aliradaUid',
-          'aliradaTransactionId', 'amount', 'status', 'paidAt'
+          'testId', 'userId', 'leaderId', 'amount', 'status', 'paidAt'
         ])
         && data.keys().hasOnly([
-          'testId', 'userId', 'leaderId', 'aliradaUid',
-          'aliradaTransactionId', 'clientUid', 'serviceType', 'points', 'triggerMode',
+          'testId', 'userId', 'leaderId',
+          'senderUin', 'receiverUin', 'confirmationId', 'amountKaram', 'reference', 'paymentMethod',
+          'aliradaUid', 'aliradaTransactionId', 'clientUid', 'serviceType', 'points', 'triggerMode',
           'amount', 'status', 'paidAt'
         ])
+        && ('receiverUin' in data || 'aliradaUid' in data)
+        && ('confirmationId' in data || 'aliradaTransactionId' in data)
         && isValidId(data.testId)
         && isValidId(data.userId)
         && isValidId(data.leaderId)
-        && isValidRequiredString(data.aliradaUid, 128)
-        && isValidRequiredString(data.aliradaTransactionId, 128)
+        && (!('senderUin' in data) || isValidOptionalString(data.senderUin, 128))
+        && (!('receiverUin' in data) || isValidRequiredString(data.receiverUin, 128))
+        && (!('confirmationId' in data) || isValidRequiredString(data.confirmationId, 128))
+        && (!('amountKaram' in data) || (data.amountKaram is number && data.amountKaram >= 0))
+        && (!('reference' in data) || isValidOptionalString(data.reference, 300))
+        && (!('paymentMethod' in data) || isValidOptionalString(data.paymentMethod, 80))
+        && (!('aliradaUid' in data) || isValidRequiredString(data.aliradaUid, 128))
+        && (!('aliradaTransactionId' in data) || isValidRequiredString(data.aliradaTransactionId, 128))
         && (!('clientUid' in data) || isValidOptionalString(data.clientUid, 128))
         && (!('serviceType' in data) || isValidOptionalString(data.serviceType, 80))
         && (!('points' in data) || data.points is number)
@@ -437,33 +449,36 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'email', 'addedByUid', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
           'id', 'email', 'displayName', 'addedByUid', 'addedByEmail',
-          'canConfigureAlirada', 'createdAt', 'updatedAt'
+          'canConfigurePayments', 'canConfigureAlirada', 'createdAt', 'updatedAt'
         ])
         && isValidEmailId(data.id)
         && isValidEmailId(data.email)
         && (!('displayName' in data) || isValidOptionalString(data.displayName, 120))
         && isValidId(data.addedByUid)
         && (!('addedByEmail' in data) || isValidOptionalString(data.addedByEmail, 254))
+        && (!('canConfigurePayments' in data) || data.canConfigurePayments is bool)
         && (!('canConfigureAlirada' in data) || data.canConfigureAlirada is bool)
         && data.createdAt is string && data.createdAt.size() <= 40
         && data.updatedAt is string && data.updatedAt.size() <= 40;
     }
 
-    function isValidAliradaConfig(data) {
-      return data.keys().hasAll(['id', 'sdkScriptUrl', 'widgetCode', 'dataGwp', 'updatedAt'])
+    function isValidAkrmnaPayConfig(data) {
+      return data.keys().hasAll([
+          'id', 'sdkScriptUrl', 'defaultSenderUin', 'defaultReceiverUin', 'updatedAt'
+        ])
         && data.keys().hasOnly([
-          'id', 'sdkScriptUrl', 'widgetCode', 'dataGwp', 'ownerUid',
-          'buttonLabel', 'autoRedirect', 'customRedirectUrl',
+          'id', 'sdkScriptUrl', 'restApiBaseUrl', 'restVerifyEndpoint',
+          'defaultSenderUin', 'defaultReceiverUin', 'buttonLabel', 'currencyLabel',
           'updatedByUid', 'updatedByEmail', 'updatedAt'
         ])
-        && data.id == 'alirada'
+        && data.id == 'akrmna_pay'
         && isValidRequiredString(data.sdkScriptUrl, 500)
-        && isValidRequiredString(data.widgetCode, 128)
-        && isValidRequiredString(data.dataGwp, 4000)
-        && (!('ownerUid' in data) || isValidOptionalString(data.ownerUid, 128))
+        && (!('restApiBaseUrl' in data) || isValidOptionalString(data.restApiBaseUrl, 500))
+        && (!('restVerifyEndpoint' in data) || isValidOptionalString(data.restVerifyEndpoint, 500))
+        && isValidRequiredString(data.defaultSenderUin, 128)
+        && isValidRequiredString(data.defaultReceiverUin, 128)
         && (!('buttonLabel' in data) || isValidOptionalString(data.buttonLabel, 120))
-        && (!('autoRedirect' in data) || data.autoRedirect is bool)
-        && (!('customRedirectUrl' in data) || isValidOptionalString(data.customRedirectUrl, 500))
+        && (!('currencyLabel' in data) || isValidOptionalString(data.currencyLabel, 20))
         && (!('updatedByUid' in data) || isValidOptionalString(data.updatedByUid, 128))
         && (!('updatedByEmail' in data) || isValidOptionalString(data.updatedByEmail, 254))
         && data.updatedAt is string && data.updatedAt.size() <= 40;
@@ -500,7 +515,7 @@ service cloud.firestore {
           (isOwner(userId)
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'displayName', 'bio', 'photoURL', 'country', 'city',
-              'socialLinks', 'contactInfo', 'showDraftPublicly', 'aliradaUid', 'updatedAt'
+              'socialLinks', 'contactInfo', 'showDraftPublicly', 'akrmnaUin', 'aliradaUid', 'updatedAt'
             ])
             && incoming().role == existing().role
             && (!('isVideoBlocked' in incoming()) || incoming().isVideoBlocked == existing().isVideoBlocked)
@@ -541,7 +556,7 @@ service cloud.firestore {
         && (isAdmin() || (isElectedLeader() && isOwner(leaderId)))
         && incoming().uid == existing().uid
         && incoming().electedAt == existing().electedAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'title', 'aliradaUid']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'title', 'akrmnaUin', 'aliradaUid']);
       allow delete: if isValidId(leaderId) && isAdmin();
     }
 
@@ -789,7 +804,7 @@ service cloud.firestore {
         && (existing().leaderId == request.auth.uid || isAdmin())
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'title', 'description', 'levelOrSection', 'price', 'currency',
-          'passingPercentage', 'sections', 'aliradaUid', 'updatedAt'
+          'passingPercentage', 'sections', 'akrmnaUin', 'aliradaUid', 'updatedAt'
         ]);
       allow delete: if isValidId(testId)
         && isElectedLeader()
@@ -893,12 +908,12 @@ service cloud.firestore {
     }
 
     match /platform_config/{configId} {
-      allow get: if configId == 'alirada';
+      allow get: if configId == 'akrmna_pay' || configId == 'alirada';
       allow list: if isAdmin();
-      allow create, update: if configId == 'alirada'
+      allow create, update: if configId == 'akrmna_pay'
         && isAdmin()
-        && isValidAliradaConfig(incoming());
-      allow delete: if configId == 'alirada' && isFounder();
+        && isValidAkrmnaPayConfig(incoming());
+      allow delete: if (configId == 'akrmna_pay' || configId == 'alirada') && isFounder();
     }
   }
 }

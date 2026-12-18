@@ -23,11 +23,11 @@ import {
   testConnection,
 } from '../firebase';
 import { seedFoundingConstitutionIfEmpty } from '../data/foundingSeed';
-import { DEFAULT_ALIRADA_CONFIG } from '../data/aliradaDefaults';
+import { DEFAULT_AKRMNA_PAY_CONFIG } from '../data/akrmnaPayDefaults';
 import {
   AdminUser,
   AdvisoryMessage,
-  AliradaPlatformConfig,
+  AkrmnaPayConfig,
   AppView,
   BookText,
   Candidate,
@@ -61,7 +61,7 @@ interface AppContextValue {
   isPlatformAdmin: boolean;
   isElectedLeader: boolean;
   admins: AdminUser[];
-  aliradaConfig: AliradaPlatformConfig;
+  akrmnaPayConfig: AkrmnaPayConfig;
   activeView: AppView;
   selectedLawId: string | null;
   selectedProfileUid: string | null;
@@ -160,7 +160,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [advisoryMessages, setAdvisoryMessages] = useState<AdvisoryMessage[]>([]);
   const [admins, setAdmins] = useState<AdminUser[]>([]);
   const [myAdminRecord, setMyAdminRecord] = useState<AdminUser | null>(null);
-  const [aliradaConfig, setAliradaConfig] = useState<AliradaPlatformConfig>(DEFAULT_ALIRADA_CONFIG);
+  const [akrmnaPayConfig, setAkrmnaPayConfig] = useState<AkrmnaPayConfig>(
+    DEFAULT_AKRMNA_PAY_CONFIG
+  );
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -287,7 +289,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             socialLinks: {},
             contactInfo: '',
             role: isFounder ? 'founder' : 'user',
-            aliradaUid: isFounder ? 'ALIRADA-FOUNDER-001' : '',
+            akrmnaUin: isFounder ? 'UIN-1' : '',
             isVideoBlocked: false,
             showDraftPublicly: false,
             createdAt: now,
@@ -316,17 +318,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               uid: user.uid,
               displayName: FOUNDER_NAME,
               title: 'Founder & Senior Constitutional Leader',
-              aliradaUid: 'ALIRADA-FOUNDER-001',
+              akrmnaUin: 'UIN-1',
               isFounder: true,
               electedAt: now,
             });
           }
           await seedFoundingConstitutionIfEmpty(user.uid);
-          const aliradaRef = doc(db, 'platform_config', 'alirada');
-          const aliradaSnap = await getDoc(aliradaRef);
-          if (!aliradaSnap.exists()) {
-            await setDoc(aliradaRef, {
-              ...DEFAULT_ALIRADA_CONFIG,
+          const payConfigRef = doc(db, 'platform_config', 'akrmna_pay');
+          const payConfigSnap = await getDoc(payConfigRef);
+          if (!payConfigSnap.exists()) {
+            await setDoc(payConfigRef, {
+              ...DEFAULT_AKRMNA_PAY_CONFIG,
               updatedByUid: user.uid,
               updatedByEmail: user.email || FOUNDER_EMAIL,
               updatedAt: now,
@@ -439,15 +441,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
     unsubs.push(
       onSnapshot(
-        doc(db, 'platform_config', 'alirada'),
+        doc(db, 'platform_config', 'akrmna_pay'),
         (snap) => {
           if (snap.exists()) {
-            setAliradaConfig(snap.data() as AliradaPlatformConfig);
+            setAkrmnaPayConfig(snap.data() as AkrmnaPayConfig);
           } else {
-            setAliradaConfig(DEFAULT_ALIRADA_CONFIG);
+            setAkrmnaPayConfig(DEFAULT_AKRMNA_PAY_CONFIG);
           }
         },
-        (err) => handleFirestoreError(err, OperationType.GET, 'platform_config/alirada')
+        (err) => handleFirestoreError(err, OperationType.GET, 'platform_config/akrmna_pay')
       )
     );
 
@@ -585,13 +587,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             uid: cand.uid,
             displayName: cand.displayName,
             title: 'Elected Holy Constitution Leader',
-            aliradaUid: `ALIRADA-${cand.uid.slice(0, 8).toUpperCase()}`,
+            akrmnaUin: `UIN-${cand.uid.slice(0, 8).toUpperCase()}`,
             isFounder: false,
             electedAt: now,
           });
           await updateDoc(doc(db, 'users_public', cand.uid), {
             role: 'leader',
-            aliradaUid: `ALIRADA-${cand.uid.slice(0, 8).toUpperCase()}`,
+            akrmnaUin: `UIN-${cand.uid.slice(0, 8).toUpperCase()}`,
             updatedAt: now,
           });
           showToast(`${cand.displayName} reached majority vote and is now an Elected Leader!`);
@@ -755,7 +757,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     isPlatformAdmin,
     isElectedLeader,
     admins,
-    aliradaConfig,
+    akrmnaPayConfig,
     activeView,
     selectedLawId,
     selectedProfileUid,
