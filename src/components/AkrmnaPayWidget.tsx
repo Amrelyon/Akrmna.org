@@ -155,10 +155,11 @@ export const AkrmnaPayWidget: React.FC<AkrmnaPayWidgetProps> = ({
     setErrorMsg('');
     setStatusMsg('');
     const effectiveSender =
-      senderUin.trim() || akrmnaPayConfig.defaultSenderUin || 'GUEST';
+      senderUin.trim() || akrmnaPayConfig.defaultSenderUin || 'UIN-1';
 
     if (window.AkrmnaBankWidget) {
       try {
+        setStatusMsg('Opening Akrmna.com sign-in & payment widget...');
         const akPay = new window.AkrmnaBankWidget({
           senderUin: effectiveSender,
           onConfirmed: (res) => {
@@ -185,12 +186,52 @@ export const AkrmnaPayWidget: React.FC<AkrmnaPayWidgetProps> = ({
         setErrorMsg(
           err instanceof Error
             ? err.message
-            : 'AkrmnaBankWidget failed to launch. Use REST / Confirmation ID verification below.'
+            : 'AkrmnaBankWidget failed to launch. Please check your Akrmna.com sign-in.'
         );
       }
+    } else {
+      setStatusMsg('Connecting to akrmna.com widget SDK and sign-in...');
+      const scriptUrl = (akrmnaPayConfig.sdkScriptUrl || 'https://akrmna.com/api/widget/sdk.js').trim();
+      const script = document.createElement('script');
+      script.src = scriptUrl;
+      script.async = true;
+      script.onload = () => {
+        if (window.AkrmnaBankWidget) {
+          setStatusMsg('Signed in to akrmna.com. Launching widget...');
+          try {
+            const akPay = new window.AkrmnaBankWidget({
+              senderUin: effectiveSender,
+              onConfirmed: (res) => {
+                const confId =
+                  (typeof res?.confirmationId === 'string' && res.confirmationId.trim()) ||
+                  `KRM-${Date.now().toString(36).toUpperCase()}`;
+                void completeVerification({
+                  confirmationId: confId,
+                  senderUin: effectiveSender,
+                  receiverUin: effectiveReceiverUin,
+                  amountKaram: amountKaram,
+                  reference: txReference,
+                  paymentMethod: 'akrmna_bank_widget',
+                });
+              },
+            });
+            akPay.pay({
+              receiverUin: effectiveReceiverUin,
+              amountKaram,
+              reference: txReference,
+            });
+          } catch (e) {
+            setErrorMsg('Failed to open AkrmnaBankWidget after sign-in.');
+          }
+        } else {
+          setErrorMsg('Akrmna.com widget SDK failed to initialize. Please sign in to akrmna.com.');
+        }
+      };
+      script.onerror = () => {
+        setErrorMsg('Could not load https://akrmna.com/api/widget/sdk.js. Please verify connection to akrmna.com.');
+      };
+      document.head.appendChild(script);
     }
-
-    setRestModalOpen(true);
   };
 
   const handleVerifyRestOrManual = async (e: React.FormEvent) => {
