@@ -11,8 +11,8 @@ export const DEFAULT_AKRMNA_PAY_CONFIG: AkrmnaPayConfig = {
   sdkScriptUrl: DEFAULT_AKRMNA_PAY_SDK_URL,
   restApiBaseUrl: DEFAULT_AKRMNA_PAY_REST_BASE,
   restVerifyEndpoint: '/api/widget/transactions',
-  defaultSenderUin: 'GUEST',
-  defaultReceiverUin: 'UIN-1',
+  defaultSenderUin: 'UIN-1',
+  defaultReceiverUin: 'UIN-2',
   buttonLabel: 'Pay with Akrmna Pay',
   currencyLabel: 'Karam',
   updatedAt: '2026-12-18T00:00:00.000Z',
@@ -32,10 +32,10 @@ export function buildAkrmnaPayCodeSnippet(
   opts?: { receiverUin?: string; amountKaram?: number; reference?: string }
 ): string {
   const sdkUrl = (config.sdkScriptUrl || DEFAULT_AKRMNA_PAY_SDK_URL).trim();
-  const senderUin = (config.defaultSenderUin || 'GUEST').trim();
-  const receiverUin = (opts?.receiverUin || config.defaultReceiverUin || 'UIN-1').trim();
+  const senderUin = (config.defaultSenderUin || 'UIN-1').trim();
+  const receiverUin = (opts?.receiverUin || config.defaultReceiverUin || 'UIN-2').trim();
   const amountKaram = opts?.amountKaram ?? 12;
-  const reference = opts?.reference || 'Akrmna Certification Examination';
+  const reference = opts?.reference || 'External Store Order #409';
 
   return `<script src="${sdkUrl}"></script>
 <script>
