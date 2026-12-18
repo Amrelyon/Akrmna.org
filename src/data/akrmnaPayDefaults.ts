@@ -1,10 +1,10 @@
 import { AkrmnaPayConfig } from '../types/akrmna';
 
 export const DEFAULT_AKRMNA_PAY_SDK_URL =
-  'https://ais-dev-3vhhj77riefuvjfbcpxjvz-670011920843.europe-west2.run.app/api/widget/sdk.js';
+  'https://akrmna.com/api/widget/sdk.js';
 
 export const DEFAULT_AKRMNA_PAY_REST_BASE =
-  'https://ais-dev-3vhhj77riefuvjfbcpxjvz-670011920843.europe-west2.run.app';
+  'https://akrmna.com';
 
 export const DEFAULT_AKRMNA_PAY_CONFIG: AkrmnaPayConfig = {
   id: 'akrmna_pay',
