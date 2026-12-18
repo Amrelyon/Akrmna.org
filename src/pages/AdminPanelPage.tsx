@@ -18,6 +18,9 @@ import { db, FOUNDER_EMAIL, handleFirestoreError, OperationType } from '../fireb
 import { useApp } from '../contexts/AppContext';
 import {
   buildAkrmnaPayCodeSnippet,
+  buildAuthorizationEndpointUrl,
+  buildStandaloneCheckoutUrl,
+  DEFAULT_AKRMNA_PAY_AUTH_ENDPOINT,
   DEFAULT_AKRMNA_PAY_CONFIG,
   deriveRestBaseFromSdkUrl,
   parseAkrmnaPayCodeSnippet,
@@ -46,10 +49,10 @@ export const AdminPanelPage: React.FC = () => {
     akrmnaPayConfig.restApiBaseUrl || deriveRestBaseFromSdkUrl(akrmnaPayConfig.sdkScriptUrl)
   );
   const [restVerifyEndpoint, setRestVerifyEndpoint] = useState(
-    akrmnaPayConfig.restVerifyEndpoint || '/api/widget/transactions'
+    akrmnaPayConfig.restVerifyEndpoint || DEFAULT_AKRMNA_PAY_AUTH_ENDPOINT
   );
   const [defaultSenderUin, setDefaultSenderUin] = useState(
-    akrmnaPayConfig.defaultSenderUin || 'GUEST'
+    akrmnaPayConfig.defaultSenderUin || 'AUTO'
   );
   const [defaultReceiverUin, setDefaultReceiverUin] = useState(
     akrmnaPayConfig.defaultReceiverUin || 'UIN-1'
@@ -60,8 +63,13 @@ export const AdminPanelPage: React.FC = () => {
   const [currencyLabel, setCurrencyLabel] = useState(
     akrmnaPayConfig.currencyLabel || 'Karam'
   );
+  const [previewAmountKaram, setPreviewAmountKaram] = useState(10);
+  const [previewReference, setPreviewReference] = useState('Higher Law Certificate ');
   const [sdkCodeField, setSdkCodeField] = useState(() =>
-    buildAkrmnaPayCodeSnippet(akrmnaPayConfig)
+    buildAkrmnaPayCodeSnippet(akrmnaPayConfig, {
+      amountKaram: 10,
+      reference: 'Higher Law Certificate ',
+    })
   );
   const [savingConfig, setSavingConfig] = useState(false);
   const [copiedSnippet, setCopiedSnippet] = useState(false);
@@ -78,12 +86,17 @@ export const AdminPanelPage: React.FC = () => {
     setRestApiBaseUrl(
       akrmnaPayConfig.restApiBaseUrl || deriveRestBaseFromSdkUrl(akrmnaPayConfig.sdkScriptUrl)
     );
-    setRestVerifyEndpoint(akrmnaPayConfig.restVerifyEndpoint || '/api/widget/transactions');
-    setDefaultSenderUin(akrmnaPayConfig.defaultSenderUin || 'GUEST');
+    setRestVerifyEndpoint(akrmnaPayConfig.restVerifyEndpoint || DEFAULT_AKRMNA_PAY_AUTH_ENDPOINT);
+    setDefaultSenderUin(akrmnaPayConfig.defaultSenderUin || 'AUTO');
     setDefaultReceiverUin(akrmnaPayConfig.defaultReceiverUin || 'UIN-1');
     setButtonLabel(akrmnaPayConfig.buttonLabel || 'Pay with Akrmna Pay');
     setCurrencyLabel(akrmnaPayConfig.currencyLabel || 'Karam');
-    setSdkCodeField(buildAkrmnaPayCodeSnippet(akrmnaPayConfig));
+    setSdkCodeField(
+      buildAkrmnaPayCodeSnippet(akrmnaPayConfig, {
+        amountKaram: 10,
+        reference: 'Higher Law Certificate ',
+      })
+    );
   }, [akrmnaPayConfig]);
 
   const sortedPayments = useMemo(
@@ -93,12 +106,36 @@ export const AdminPanelPage: React.FC = () => {
 
   const generatedLiveSnippet = useMemo(
     () =>
-      buildAkrmnaPayCodeSnippet({
-        sdkScriptUrl,
-        defaultSenderUin,
-        defaultReceiverUin,
-      }),
-    [sdkScriptUrl, defaultSenderUin, defaultReceiverUin]
+      buildAkrmnaPayCodeSnippet(
+        {
+          sdkScriptUrl,
+          defaultSenderUin,
+          defaultReceiverUin,
+        },
+        {
+          amountKaram: previewAmountKaram,
+          reference: previewReference,
+        }
+      ),
+    [sdkScriptUrl, defaultSenderUin, defaultReceiverUin, previewAmountKaram, previewReference]
+  );
+
+  const liveCheckoutUrl = useMemo(
+    () =>
+      buildStandaloneCheckoutUrl(
+        { sdkScriptUrl, restApiBaseUrl },
+        {
+          receiverUin: defaultReceiverUin,
+          amountKaram: previewAmountKaram,
+          reference: previewReference,
+        }
+      ),
+    [sdkScriptUrl, restApiBaseUrl, defaultReceiverUin, previewAmountKaram, previewReference]
+  );
+
+  const liveAuthEndpointUrl = useMemo(
+    () => buildAuthorizationEndpointUrl({ sdkScriptUrl, restApiBaseUrl, restVerifyEndpoint }),
+    [sdkScriptUrl, restApiBaseUrl, restVerifyEndpoint]
   );
 
   if (!firebaseUser || !isPlatformAdmin) {
@@ -122,21 +159,29 @@ export const AdminPanelPage: React.FC = () => {
       return;
     }
     const parsed = parseAkrmnaPayCodeSnippet(raw);
-    if (!parsed.sdkScriptUrl && !parsed.defaultSenderUin && !parsed.defaultReceiverUin) {
-      showToast('Could not detect SDK script src, senderUin, or receiverUin in code field.');
+    if (
+      !parsed.sdkScriptUrl &&
+      !parsed.defaultSenderUin &&
+      !parsed.defaultReceiverUin &&
+      parsed.amountKaram === undefined &&
+      parsed.reference === undefined
+    ) {
+      showToast('Could not detect SDK script src, receiverUin, amountKaram, or reference in code field.');
       return;
     }
     if (parsed.sdkScriptUrl) setSdkScriptUrl(parsed.sdkScriptUrl);
     if (parsed.restApiBaseUrl) setRestApiBaseUrl(parsed.restApiBaseUrl);
     if (parsed.defaultSenderUin) setDefaultSenderUin(parsed.defaultSenderUin);
     if (parsed.defaultReceiverUin) setDefaultReceiverUin(parsed.defaultReceiverUin);
-    showToast('Extracted JS SDK & REST settings from Code Field. Click Save to publish.');
+    if (parsed.amountKaram !== undefined) setPreviewAmountKaram(parsed.amountKaram);
+    if (parsed.reference !== undefined) setPreviewReference(parsed.reference);
+    showToast('Extracted JS SDK & Embedded Checkout parameters. Click Save to publish.');
   };
 
   const handleSaveAkrmnaPayConfig = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!sdkScriptUrl.trim() || !defaultSenderUin.trim() || !defaultReceiverUin.trim()) {
-      showToast('SDK Script URL, Default Sender UIN, and Default Receiver UIN are required.');
+    if (!sdkScriptUrl.trim() || !defaultReceiverUin.trim()) {
+      showToast('SDK Script URL and Default Receiver UIN are required.');
       return;
     }
     setSavingConfig(true);
@@ -147,8 +192,8 @@ export const AdminPanelPage: React.FC = () => {
           id: 'akrmna_pay',
           sdkScriptUrl: sdkScriptUrl.trim(),
           restApiBaseUrl: restApiBaseUrl.trim() || deriveRestBaseFromSdkUrl(sdkScriptUrl),
-          restVerifyEndpoint: restVerifyEndpoint.trim() || '/api/widget/transactions',
-          defaultSenderUin: defaultSenderUin.trim(),
+          restVerifyEndpoint: restVerifyEndpoint.trim() || DEFAULT_AKRMNA_PAY_AUTH_ENDPOINT,
+          defaultSenderUin: defaultSenderUin.trim() || 'AUTO',
           defaultReceiverUin: defaultReceiverUin.trim(),
           buttonLabel: buttonLabel.trim() || 'Pay with Akrmna Pay',
           currencyLabel: currencyLabel.trim() || 'Karam',
@@ -158,7 +203,7 @@ export const AdminPanelPage: React.FC = () => {
         },
         { merge: true }
       );
-      showToast('Akrmna Pay JS SDK & REST configuration saved platform-wide.');
+      showToast('Akrmna Pay JavaScript SDK & Embedded Checkout configuration saved platform-wide.');
     } catch (err) {
       showToast('Permission error or invalid Akrmna Pay configuration.');
       handleFirestoreError(err, OperationType.WRITE, 'platform_config/akrmna_pay');
@@ -170,13 +215,22 @@ export const AdminPanelPage: React.FC = () => {
   const handleResetDefaults = () => {
     setSdkScriptUrl(DEFAULT_AKRMNA_PAY_CONFIG.sdkScriptUrl);
     setRestApiBaseUrl(DEFAULT_AKRMNA_PAY_CONFIG.restApiBaseUrl || '');
-    setRestVerifyEndpoint(DEFAULT_AKRMNA_PAY_CONFIG.restVerifyEndpoint || '/api/widget/transactions');
+    setRestVerifyEndpoint(
+      DEFAULT_AKRMNA_PAY_CONFIG.restVerifyEndpoint || DEFAULT_AKRMNA_PAY_AUTH_ENDPOINT
+    );
     setDefaultSenderUin(DEFAULT_AKRMNA_PAY_CONFIG.defaultSenderUin);
     setDefaultReceiverUin(DEFAULT_AKRMNA_PAY_CONFIG.defaultReceiverUin);
     setButtonLabel(DEFAULT_AKRMNA_PAY_CONFIG.buttonLabel || 'Pay with Akrmna Pay');
     setCurrencyLabel(DEFAULT_AKRMNA_PAY_CONFIG.currencyLabel || 'Karam');
-    setSdkCodeField(buildAkrmnaPayCodeSnippet(DEFAULT_AKRMNA_PAY_CONFIG));
-    showToast('Loaded default Akrmna Pay JS SDK settings. Click Save to apply.');
+    setPreviewAmountKaram(10);
+    setPreviewReference('Higher Law Certificate ');
+    setSdkCodeField(
+      buildAkrmnaPayCodeSnippet(DEFAULT_AKRMNA_PAY_CONFIG, {
+        amountKaram: 10,
+        reference: 'Higher Law Certificate ',
+      })
+    );
+    showToast('Loaded default Akrmna Pay Embedded Checkout settings. Click Save to apply.');
   };
 
   const handleAddAdmin = async (e: React.FormEvent) => {
@@ -379,27 +433,26 @@ export const AdminPanelPage: React.FC = () => {
 
               <div className="space-y-1">
                 <label className="text-xs font-medium text-[var(--text-secondary)]">
-                  REST Transaction Verify Endpoint
+                  Authorization Endpoint (POST)
                 </label>
                 <input
                   type="text"
                   value={restVerifyEndpoint}
                   onChange={(e) => setRestVerifyEndpoint(e.target.value)}
-                  placeholder="/api/widget/transactions"
+                  placeholder="/api/widget/pay"
                   className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs font-mono-tabular"
                 />
               </div>
 
               <div className="space-y-1">
                 <label className="text-xs font-medium text-[var(--text-secondary)]">
-                  Default `senderUin`
+                  Default `senderUin` Fallback
                 </label>
                 <input
                   type="text"
-                  required
                   value={defaultSenderUin}
                   onChange={(e) => setDefaultSenderUin(e.target.value)}
-                  placeholder="GUEST"
+                  placeholder="AUTO (from sign-in res.senderUin)"
                   className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs font-mono-tabular"
                 />
               </div>
@@ -484,27 +537,53 @@ export const AdminPanelPage: React.FC = () => {
                 {generatedLiveSnippet}
               </pre>
               <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-                Paid certification tests automatically instantiate{' '}
+                Paid certification tests instantiate{' '}
                 <code className="font-mono-tabular text-[var(--gold-text)]">
-                  new AkrmnaBankWidget(&#123; senderUin, onConfirmed &#125;)
+                  new AkrmnaBankWidget(&#123; receiverUin, amountKaram, reference, onConfirmed, onCancel &#125;)
                 </code>{' '}
-                and invoke{' '}
+                and call{' '}
                 <code className="font-mono-tabular text-[var(--gold-text)]">
-                  akPay.pay(&#123; receiverUin, amountKaram, reference &#125;)
+                  akPay.renderButton(&apos;#akrmna-pay-button&apos;)
                 </code>
                 .
               </p>
             </div>
 
-            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-2.5 text-xs">
+            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-3 text-xs">
               <h3 className="font-cinzel text-base font-bold text-[var(--gold-text)]">
-                REST Verification Endpoint
+                Embedded Checkout Endpoints
               </h3>
-              <p className="font-mono-tabular text-[var(--text-secondary)] break-all rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3">
-                GET {restApiBaseUrl.replace(/\/$/, '')}
-                {restVerifyEndpoint.startsWith('/') ? '' : '/'}
-                {restVerifyEndpoint.replace(/\/$/, '')}/&#123;confirmationId&#125;
-              </p>
+              <div className="space-y-2">
+                <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-2.5">
+                  <p className="text-[11px] text-[var(--text-muted)] mb-0.5">Checkout Flow</p>
+                  <p className="text-[var(--text-secondary)]">
+                    Click button → Sign in to Akrmna.com → Review your UIN &amp; balance → Confirm &amp; pay
+                  </p>
+                </div>
+                <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-2.5">
+                  <p className="text-[11px] text-[var(--text-muted)] mb-0.5">SDK Script</p>
+                  <p className="font-mono-tabular text-[var(--text-secondary)] break-all">
+                    GET {sdkScriptUrl}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-2.5">
+                  <p className="text-[11px] text-[var(--text-muted)] mb-0.5">Standalone Checkout URL</p>
+                  <a
+                    href={liveCheckoutUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-mono-tabular text-[var(--gold-text)] hover:underline break-all"
+                  >
+                    {restApiBaseUrl.replace(/\/$/, '')}/?widgetCheckout=1
+                  </a>
+                </div>
+                <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-2.5">
+                  <p className="text-[11px] text-[var(--text-muted)] mb-0.5">Authorization Endpoint</p>
+                  <p className="font-mono-tabular text-[var(--text-secondary)] break-all">
+                    POST {liveAuthEndpointUrl}
+                  </p>
+                </div>
+              </div>
               <p className="text-[var(--text-muted)] leading-relaxed">
                 Records confirmed transactions in Firestore with <code className="font-mono-tabular">confirmationId</code>,{' '}
                 <code className="font-mono-tabular">senderUin</code>,{' '}

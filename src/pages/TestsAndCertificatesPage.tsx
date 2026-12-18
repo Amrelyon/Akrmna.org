@@ -177,7 +177,7 @@ export const TestsAndCertificatesPage: React.FC = () => {
         testId: test.id,
         userId: firebaseUser.uid,
         leaderId: test.leaderId,
-        senderUin: confirmation.senderUin || akrmnaPayConfig.defaultSenderUin || 'GUEST',
+        senderUin: confirmation.senderUin || akrmnaPayConfig.defaultSenderUin || 'AKRMNA-ACCOUNT',
         receiverUin: resolvedReceiverUin,
         confirmationId: confirmation.confirmationId,
         amountKaram: confirmation.amountKaram,
@@ -584,7 +584,7 @@ export const TestsAndCertificatesPage: React.FC = () => {
                     testTitle={test.title}
                     amountKaram={test.price}
                     currency={test.currency || akrmnaPayConfig.currencyLabel || 'Karam'}
-                    defaultSenderUin={akrmnaPayConfig.defaultSenderUin || 'GUEST'}
+                    defaultSenderUin={akrmnaPayConfig.defaultSenderUin || 'AUTO'}
                     onPaymentVerified={(confirmation) =>
                       handlePaymentSuccess(test, confirmation)
                     }

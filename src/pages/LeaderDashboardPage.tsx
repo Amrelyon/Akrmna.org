@@ -1196,8 +1196,8 @@ export const LeaderDashboardPage: React.FC = () => {
                 onClick={async () => {
                   const snippet = buildAkrmnaPayCodeSnippet(akrmnaPayConfig, {
                     receiverUin: resolvedLeaderAkrmnaUin,
-                    amountKaram: 12,
-                    reference: 'Leader Certification Examination',
+                    amountKaram: 10,
+                    reference: 'Higher Law Certificate ',
                   });
                   try {
                     await navigator.clipboard.writeText(snippet);
@@ -1214,10 +1214,11 @@ export const LeaderDashboardPage: React.FC = () => {
               </button>
             </div>
             <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-              Every paid Higher Law examination automatically initializes{' '}
-              <code className="font-mono-tabular">AkrmnaBankWidget</code> in{' '}
-              <strong className="text-[var(--gold-text)]">Karam</strong> and routes payments to
-              your Receiver UIN:{' '}
+              Every paid Higher Law examination renders{' '}
+              <code className="font-mono-tabular">AkrmnaBankWidget</code> embedded checkout in{' '}
+              <strong className="text-[var(--gold-text)]">Karam</strong> (Click button → Sign in to
+              Akrmna.com → Review UIN &amp; balance → Confirm &amp; pay) routing to your Receiver
+              UIN:{' '}
               <strong className="font-mono-tabular text-[var(--gold-text)]">
                 {resolvedLeaderAkrmnaUin}
               </strong>
@@ -1226,8 +1227,8 @@ export const LeaderDashboardPage: React.FC = () => {
             <pre className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-[11px] font-mono-tabular text-[var(--text-secondary)] overflow-x-auto">
               {buildAkrmnaPayCodeSnippet(akrmnaPayConfig, {
                 receiverUin: resolvedLeaderAkrmnaUin,
-                amountKaram: 12,
-                reference: 'Leader Certification Examination',
+                amountKaram: 10,
+                reference: 'Higher Law Certificate ',
               })}
             </pre>
           </div>
